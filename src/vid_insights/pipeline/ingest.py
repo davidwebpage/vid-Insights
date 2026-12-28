@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from ..adapters import AdapterError, BilibiliAdapter
 from ..db import session_scope
-from ..models import Comment, Danmaku, Work, WorkMetricsSnapshot, utcnow
+from ..models import Comment, Danmaku, IngestCoverage, Work, WorkMetricsSnapshot, utcnow
 from ..settings import get_settings
 from .trace import TraceRecorder, finish_run, new_run_id, start_run
 
@@ -42,7 +42,7 @@ def _upsert_snapshot(session, work: Work, stats: dict) -> None:
     snap.snap_time = utcnow()
     snap.play = int(stats.get("play", 0))
     snap.danmaku_count = int(stats.get("danmaku_count", 0))
-    snap.reply = int(stats.get("reply", 0))
+    snap.reply = int(stats.get("reply", 0) or stats.get("comment", 0))
     snap.favorite = int(stats.get("favorite", 0))
     snap.coin = int(stats.get("coin", 0))
     snap.share = int(stats.get("share", 0))
@@ -342,6 +342,118 @@ def ingest_bilibili(
             "replies_fetched": len(all_replies),
             "comments_new": new_comments,
             "danmaku_fetched": len(danmaku),
+            "stats": work_data["stats"],
+            "comment_coverage": coverage,
+        }
+    except Exception as exc:
+        recorder.finish("failed", note=str(exc)[:300])
+        finish_run(run_id, "failed", note=str(exc)[:300])
+        raise
+    finally:
+        adapter.close()
+
+
+def ingest_douyin(target: str) -> dict:
+    """采集一个抖音作品：分享口令 → 分享页公开元信息 + 指标快照落库。
+
+    抖音公开链路拿不到评论/弹幕（分享页 SSR 不含、官方接口已下线），因此本函数
+    不走评论与弹幕节点，覆盖率记录显式标注 unsupported——面板与报告据此披露口径，
+    而不是让用户以为评论「采集失败」。
+    """
+    from ..adapters.douyin_share import DouyinShareAdapter
+
+    settings = get_settings()
+    run_id = new_run_id("ingest")
+    start_run(run_id, "ingest")
+    recorder = TraceRecorder(run_id, settings.data_dir, "ingest")
+    adapter = DouyinShareAdapter()
+    try:
+        node = recorder.begin(
+            "douyin.fetch_work",
+            kind="adapter",
+            detail=target[:60],
+            attrs={"platform": "douyin", "chain": "公开分享页", "auth": "anonymous"},
+        )
+        snap = (adapter.requests, adapter.throttle_seconds)
+        work_data = adapter.fetch_work(target)
+        recorder.end(
+            node,
+            detail=work_data["title"][:40],
+            attrs={
+                "requests": adapter.requests - snap[0],
+                "throttle_s": round(adapter.throttle_seconds - snap[1], 2),
+                "aweme_id": work_data["work_id"],
+                "author": work_data["author_name"],
+                "aweme_type": work_data.get("aweme_type"),
+                "stats": work_data["stats"],
+            },
+        )
+
+        node_cov = recorder.begin(
+            "douyin.comment_availability",
+            kind="adapter",
+            parent=node,
+            attrs={"platform": "douyin"},
+        )
+        recorder.end(
+            node_cov,
+            status="skipped",
+            detail="抖音公开链路无评论/弹幕数据源（分享页不含，官方接口已下线）",
+            attrs={"comments": "unsupported", "danmaku": "unsupported"},
+        )
+
+        node3 = recorder.begin("db.persist", kind="db", parent=node_cov, attrs={"tables": ["works", "work_metrics_snapshots"]})
+        with session_scope() as session:
+            work = _upsert_work(session, work_data)
+            _upsert_snapshot(session, work, work_data["stats"])
+            work_pk = work.id
+        recorder.end(node3, detail=f"作品+快照已入库", attrs={"work_pk": work_pk, "snapshot_date": date.today().isoformat()})
+
+        coverage = {
+            "requested": 0,
+            "fetched": 0,
+            "top_level": 0,
+            "replies": 0,
+            "server_total": work_data["stats"]["comment"],  # 平台评论计数可得，内容不可得
+            "coverage": "unsupported_platform",
+            "coverage_ratio": 0.0,
+            "capped": False,
+            "auth": "anonymous",
+            "stop_reason": "no_public_source",
+            "note": "抖音公开链路不提供评论内容；仅元信息与互动计数",
+        }
+        with session_scope() as session:
+            session.add(
+                IngestCoverage(
+                    work_fk=work_pk,
+                    run_id=run_id,
+                    requested=coverage["requested"],
+                    fetched=coverage["fetched"],
+                    top_level=coverage["top_level"],
+                    replies=coverage["replies"],
+                    server_total=coverage["server_total"],
+                    coverage=coverage["coverage"],
+                    coverage_ratio=float(coverage["coverage_ratio"] or 0.0),
+                    capped=coverage["capped"],
+                    auth=coverage["auth"],
+                    stop_reason=coverage["stop_reason"],
+                    note=coverage["note"],
+                )
+            )
+
+        note = f"《{work_data['title'][:24]}》· 元信息与互动计数已入库（评论/弹幕无公开数据源）"
+        recorder.finish("ok", note=note)
+        finish_run(run_id, "ok", note=note)
+        return {
+            "run_id": run_id,
+            "platform": "douyin",
+            "work_id": work_data["work_id"],
+            "work_pk": work_pk,
+            "title": work_data["title"],
+            "comments_fetched": 0,
+            "replies_fetched": 0,
+            "comments_new": 0,
+            "danmaku_fetched": 0,
             "stats": work_data["stats"],
             "comment_coverage": coverage,
         }

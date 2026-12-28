@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 import asyncio
 import json
+import re
 import threading
 import time
 
@@ -27,7 +28,7 @@ from .. import __version__
 from ..adapters.bilibili import extract_bvid
 from ..db import init_db, session_scope
 from ..models import AgentRun, AnalysisReport, Comment, Work, WorkMetricsSnapshot
-from ..pipeline.ingest import ingest_bilibili
+from ..pipeline.ingest import ingest_bilibili, ingest_douyin
 from ..pipeline.profile import build_subtitle_summary, enrich_profile, public_profile
 from ..pipeline.report import content_summary_from_extra, generate_report
 from ..pipeline.trace import parse_trace
@@ -140,7 +141,18 @@ def ready():
 
 @app.post("/api/ingest")
 def ingest(req: IngestRequest):
-    bvid = extract_bvid(req.bvid)
+    """自动分流：抖音口令/链接走抖音分享页链路，BV 号走 B 站链路。"""
+    text = (req.bvid or "").strip()
+    from ..adapters.bilibili import extract_bvid as _extract_bvid
+    from ..adapters.douyin_share import extract_douyin_target
+
+    is_douyin = bool(
+        re.search(r"douyin\.com|v\.douyin\.com|iesdouyin\.com", text, re.I)
+        or re.search(r"\b\d{18,19}\b", text)  # 18-19 位纯数字：抖音作品 ID（B 站 BV 是 BV+10 位字母数字）
+    )
+    if is_douyin and not _looks_like_bvid(text, _extract_bvid):
+        return ingest_douyin(text)
+    bvid = _extract_bvid(text)
     return ingest_bilibili(
         bvid,
         max_comments=req.max_comments,
@@ -148,6 +160,15 @@ def ingest(req: IngestRequest):
         reply_scope=req.reply_scope,
         max_replies_per_comment=req.max_replies_per_comment,
     )
+
+
+def _looks_like_bvid(text: str, extractor) -> bool:
+    """输入里能成功提取 BV 号才算 B 站（避免抖音文案里出现长数字时误判）。"""
+    try:
+        extractor(text)
+        return True
+    except Exception:
+        return False
 
 
 @app.post("/api/report")

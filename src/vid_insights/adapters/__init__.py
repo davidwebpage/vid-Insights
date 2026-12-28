@@ -3,5 +3,6 @@
 from .base import AdapterError
 from .bilibili import BilibiliAdapter
 from .douyin_official import DouyinOfficialAdapter
+from .douyin_share import DouyinShareAdapter, extract_douyin_target
 
-__all__ = ["AdapterError", "BilibiliAdapter", "DouyinOfficialAdapter"]
+__all__ = ["AdapterError", "BilibiliAdapter", "DouyinOfficialAdapter", "DouyinShareAdapter", "extract_douyin_target"]
