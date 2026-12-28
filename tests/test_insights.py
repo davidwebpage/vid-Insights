@@ -61,6 +61,26 @@ def test_audience_profile_vs_baseline():
     assert out2["audience"]["profile"]["findings"] == []
 
 
+def test_fans_medal_and_decor():
+    """粉丝牌口径：fans_detail 佩戴即本 UP 真实粉丝；装扮计数独立。"""
+    work = {"title": "t", "duration_s": 100, "published_at": "2025-01-01T00:00:00"}
+    comments = [
+        _c("1", "好", raw={"member": {"fans_detail": {"medal_name": "飓风", "level": 12}, "pendant": {"name": "格兰芬多"}, "nameplate": {"name": "x"}, "is_senior_member": 1}}),
+        _c("2", "好", raw={"member": {"fans_detail": {"medal_name": "飓风", "level": 5}}}),
+        _c("3", "好", raw={}),
+    ]
+    aud = compute_insights(work, comments, [], [])["audience"]
+    m = aud["medal"]
+    assert m["available"] and m["seen"] == 2 and m["medal_name"] == "飓风"
+    assert m["core_fans"] == 1  # 只有 1 人 ≥10 级
+    assert m["fan_ratio"] == 100.0  # 两个有 member 的观众都佩戴
+    d = aud["decor"]
+    assert d["pendant_count"] == 1 and d["nameplate_count"] == 1 and d["senior_count"] == 1
+    # 无牌子 → available False，不炸
+    aud2 = compute_insights(work, [_c("4", "嗯", raw={})], [], [])["audience"]
+    assert not aud2["medal"]["available"]
+
+
 def test_danmaku_peaks_and_unique_senders():
     work = {"title": "t", "duration_s": 60, "published_at": "2025-01-01T00:00:00"}
     danmaku = [{"offset_ms": (i % 6) * 10_000 + 500, "content": "高能" if i % 6 == 0 else "哈哈哈", "sender_hash": f"h{i % 4}"}

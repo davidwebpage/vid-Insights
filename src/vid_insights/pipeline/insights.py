@@ -49,6 +49,21 @@ def _lv(raw: dict) -> int | None:
     return int(level) if level else None
 
 
+def _fans_medal(raw: dict) -> dict | None:
+    """观众佩戴的粉丝团牌子：{name, level}；未佩戴返回 None。
+    评论区接口的 fans_detail 只在「佩戴者拥有本视频 UP 粉丝牌」时返回（uid 已验证恒等于评论者 mid），
+    所以 medal_name 就是本 UP 的粉丝牌名——佩戴即真实粉丝，别家牌子不会出现在这里。"""
+    fd = ((raw.get("member") or {}).get("fans_detail") or {})
+    name = (fd.get("medal_name") or "").strip()
+    if not name:
+        return None
+    try:
+        level = int(fd.get("level") or 0)
+    except (TypeError, ValueError):
+        level = 0
+    return {"name": name, "level": level}
+
+
 def build_audience_baseline(others: list[dict]) -> dict | None:
     """跨作品观众画像基线。others: 每个作品一份 audience dict（不含当前作品）。
     样本 <2 个作品时无法比较，返回 None。"""
@@ -300,6 +315,29 @@ def compute_insights(work: dict, comments: list[dict], danmaku: list[dict], snap
     hashes = [d.get("sender_hash") or "" for d in danmaku if d.get("sender_hash")]
     unique_senders = len(set(hashes))
     locations_list = [{"name": k, "count": v} for k, v in loc_counter.most_common(6)]
+    # 粉丝牌浓度：佩戴观众里多少戴的是本 UP 的牌子（真实粉丝），多少戴的是别家 UP 的（路人/跨圈观众）
+    medal_seen = 0
+    medal_names: Counter[str] = Counter()
+    medal_lv5 = 0  # 粉丝牌 ≥10 级：长期铁粉
+    for c in comments:
+        medal = _fans_medal(c.get("raw") or {})
+        if medal:
+            medal_seen += 1
+            medal_names[medal["name"]] += 1
+            if medal["level"] >= 10:
+                medal_lv5 += 1
+    # 装扮：挂件 / 勋章 / 硬核会员，都是评论区接口原生返回的轻量身份信号
+    pendant_counter: Counter[str] = Counter()
+    nameplate_count = senior_count = 0
+    for c in comments:
+        m = (c.get("raw") or {}).get("member") or {}
+        p = (m.get("pendant") or {}).get("name")
+        if p:
+            pendant_counter[p] += 1
+        if (m.get("nameplate") or {}).get("name"):
+            nameplate_count += 1
+        if m.get("is_senior_member"):
+            senior_count += 1
     audience = {
         "lv_dist": [{"lv": k, "count": v} for k, v in sorted(lv_counter.items())],
         "locations": locations_list,
@@ -312,6 +350,26 @@ def compute_insights(work: dict, comments: list[dict], danmaku: list[dict], snap
         "vip_count": vip_count,
         "vip_ratio": _pct(vip_count, profile_seen),
         "profile_available": profile_seen > 0,
+        "medal": {
+            "available": medal_seen > 0,
+            "seen": medal_seen,
+            "fan_ratio": _pct(medal_seen, profile_seen),
+            "core_fans": medal_lv5,
+            "medal_name": next(iter(medal_names), ""),
+            "top_medals": [{"name": k, "count": v} for k, v in medal_names.most_common(6)],
+            "note": (
+                f"{medal_seen} 位评论者佩戴本 UP 粉丝牌「{next(iter(medal_names), '')}」，占已知资料观众的 {_pct(medal_seen, profile_seen)}%"
+                + (f"，其中 {medal_lv5} 人牌子 ≥10 级（长期铁粉）" if medal_lv5 else "")
+                if medal_seen else ""
+            ),
+        },
+        "decor": {
+            "available": bool(pendant_counter) or nameplate_count > 0 or senior_count > 0,
+            "pendants": [{"name": k, "count": v} for k, v in pendant_counter.most_common(5)],
+            "pendant_count": sum(pendant_counter.values()),
+            "nameplate_count": nameplate_count,
+            "senior_count": senior_count,
+        },
     }
 
     # ---------- ⑤ 文本洞察 ----------

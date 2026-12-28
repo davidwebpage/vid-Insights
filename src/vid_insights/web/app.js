@@ -1485,14 +1485,7 @@
       const a = (await api(`/api/works/${pk}/insights`)).audience || {};
       const totalLv = (a.lv_dist || []).reduce((s, r) => s + (r.count || 0), 0);
       const pct = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : null);
-      // ① 画像解读：跨作品对比出的「这个视频观众有什么特别」，每条来自数据差异，没有差异就不硬凑
-      const prof = a.profile || {};
-      const findings = prof.findings || [];
-      $("audience-profile").innerHTML = findings.length
-        ? `<div class="aud-profile">` + findings.map((f) => `<div class="aud-finding"><svg class="ic" viewBox="0 0 24 24">${AUD_ICONS[f.icon] || AUD_ICONS.core}</svg><p>${esc(f.text)}</p></div>`).join("") + `</div>`
-            + (prof.baseline ? `<p class="aud-base muted">画像由本视频与库内其他 ${prof.baseline.work_count} 个视频的观众构成自动对比得出，仅报告显著差异（±8 个百分点以上）。</p>` : ``)
-        : `<p class="empty">观众构成与库里其他视频没有显著差异，属常规分布${prof.baseline ? `（对比样本：其他 ${prof.baseline.work_count} 个视频）` : ""}</p>`;
-      // ② 构成概览 KPI
+      // ① 构成概览 KPI（当前视频自己的观众数据）
       const kpis = [
         a.unique_senders ? { k: "独立发送者", v: fmt(a.unique_senders), s: esc(a.sender_note || "") } : null,
         a.sender_repeat_rate != null ? { k: "弹幕重复率", v: a.sender_repeat_rate + "%", s: "同一观众发多条弹幕的占比，越高说明回头互动越多" } : null,
@@ -1503,15 +1496,40 @@
       $("audience-kpis").innerHTML = kpis.length
         ? kpis.map((r) => `<div><b>${r.v}</b><span>${r.k}</span>${r.s ? `<i class="aud-note">${r.s}</i>` : ""}</div>`).join("")
         : `<span class="muted" style="font-size:13px">暂无观众资料数据</span>`;
-      // ③ 分布明细
+      // ② 分布明细
       const lvRows = (a.lv_dist || []).map((r) => ({ name: `Lv${r.lv}`, count: r.count, share: pct(r.count, totalLv) }));
       $("audience-lv").innerHTML = lvRows.length ? hbRows(lvRows, CH.info) : `<p class="empty">暂无等级数据</p>`;
       const locRows = (a.locations || []).map((r) => ({ name: r.name, count: r.count, share: pct(r.count, (a.locations || []).reduce((s, x) => s + (x.count || 0), 0)) }));
-      $("audience-loc").innerHTML = locRows.length ? hbRows(locRows, CH.accent) : `<p class="empty">评论未提供 IP 属地</p>`;
+      $("audience-loc").innerHTML = locRows.length ? hbRows(locRows, CH.accent) : `<p class="empty">评论未提供 IP 属地（老数据采集时未登录；用登录态重采后会有）</p>`;
       const sexRows = (a.sex_dist || []).map((r) => ({ name: r.name, count: r.count, share: pct(r.count, a.sex_known) }));
       $("audience-sex").innerHTML = sexRows.length ? hbRows(sexRows, CH.neu) : `<p class="empty">暂无性别数据</p>`;
+      // ③ 粉丝团与身份装扮（评论接口原生返回，此前一直没算）
+      const medal = a.medal || {}, decor = a.decor || {};
+      const medalParts = [];
+      if (medal.available) {
+        medalParts.push(`<p class="aud-medal-note">${esc(medal.note || "")}</p>`);
+        const lvRows2 = (medal.top_medals || []).map((r) => ({ name: r.name, count: r.count, share: pct(r.count, medal.seen || r.count) }));
+        if (lvRows2.length) medalParts.push(hbRows(lvRows2, CH.pos));
+      } else {
+        medalParts.push(`<p class="empty">已采集评论中无人佩戴本 UP 粉丝牌</p>`);
+      }
+      if (decor.available) {
+        const rows = [];
+        if (decor.pendant_count) rows.push({ name: "佩戴挂件装扮", count: decor.pendant_count, share: pct(decor.pendant_count, a.sex_known || decor.pendant_count) });
+        if (decor.nameplate_count) rows.push({ name: "佩戴勋章", count: decor.nameplate_count, share: pct(decor.nameplate_count, a.sex_known || decor.nameplate_count) });
+        if (decor.senior_count) rows.push({ name: "硬核会员", count: decor.senior_count, share: pct(decor.senior_count, a.sex_known || decor.senior_count) });
+        if (rows.length) medalParts.push(`<div class="aud-decor">` + rows.map((r) => `<span class="pill">${esc(r.name)} <b class="num">${fmt(r.count)}</b> · ${r.share}%</span>`).join("") + `</div>`);
+        if ((decor.pendants || []).length) medalParts.push(`<p class="aud-base muted">热门挂件：${decor.pendants.map((p) => esc(p.name) + "×" + p.count).join("、")}</p>`);
+      }
+      $("audience-medal").innerHTML = medalParts.join("");
+      // ④ 横向参照：跨作品对比（辅助信息，放最后）
+      const prof = a.profile || {};
+      const findings = prof.findings || [];
+      $("audience-profile").innerHTML = findings.length
+        ? `<div class="aud-profile">` + findings.map((f) => `<div class="aud-finding"><svg class="ic" viewBox="0 0 24 24">${AUD_ICONS[f.icon] || AUD_ICONS.core}</svg><p>${esc(f.text)}</p></div>`).join("") + `</div>`
+        : `<p class="empty">与库里其他视频没有显著差异，属常规分布${prof.baseline ? `（对比样本：其他 ${prof.baseline.work_count} 个视频）` : ""}</p>`;
     } catch (e) {
-      $("audience-profile").innerHTML = `<p class="empty err-text">${esc(String(e.message || e))}</p>`;
+      $("audience-kpis").innerHTML = `<p class="empty err-text">${esc(String(e.message || e))}</p>`;
     }
   }
 

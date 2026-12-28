@@ -15,7 +15,7 @@
 <meta name="theme-color" content="#1f6b58">
 <meta name="application-name" content="Vid Insights">
 <meta name="apple-mobile-web-app-title" content="Vid Insights">
-<link rel="stylesheet" href="styles.css?v=28">
+<link rel="stylesheet" href="styles.css?v=29">
 <script>
   // 尽早套用主题，避免首屏闪烁
   try { document.documentElement.dataset.theme = localStorage.getItem("vp_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}
@@ -227,16 +227,17 @@
                       <div class="sub" id="sub-audience" hidden>
                         <div class="stack">
                           <div class="panel panel-pad">
-                            <div class="panel-title" style="margin-bottom:10px">观众画像解读</div>
-                            <div id="audience-profile"></div>
-                          </div>
-                          <div class="panel panel-pad">
                             <div class="panel-title" style="margin-bottom:10px">观众构成概览</div>
                             <div class="ch-kpis" id="audience-kpis"></div>
                           </div>
                           <div class="panel panel-pad"><div class="panel-title" style="margin-bottom:10px">等级分布</div><div id="audience-lv"></div></div>
                           <div class="panel panel-pad"><div class="panel-title" style="margin-bottom:10px">IP 属地</div><div id="audience-loc"></div></div>
                           <div class="panel panel-pad"><div class="panel-title" style="margin-bottom:10px">性别</div><div id="audience-sex"></div></div>
+                          <div class="panel panel-pad"><div class="panel-title" style="margin-bottom:10px">粉丝团与身份装扮</div><div id="audience-medal"></div></div>
+                          <div class="panel panel-pad">
+                            <div class="panel-title" style="margin-bottom:10px">横向参照<span class="muted" style="font-size:11.5px;font-weight:400">（与库里其他视频对比，仅列显著差异）</span></div>
+                            <div id="audience-profile"></div>
+                          </div>
                         </div>
                       </div>
               
@@ -476,7 +477,7 @@
 
 <div class="toast-host" id="toasts"></div>
 
-<script src="app.js?v=32"></script>
+<script src="app.js?v=33"></script>
 <script src="trace.js?v=4"></script>
 <script>window.VidInsights.start();</script>
 </body>
