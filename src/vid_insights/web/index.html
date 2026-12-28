@@ -15,7 +15,7 @@
 <meta name="theme-color" content="#1f6b58">
 <meta name="application-name" content="Vid Insights">
 <meta name="apple-mobile-web-app-title" content="Vid Insights">
-<link rel="stylesheet" href="styles.css?v=27">
+<link rel="stylesheet" href="styles.css?v=28">
 <script>
   // 尽早套用主题，避免首屏闪烁
   try { document.documentElement.dataset.theme = localStorage.getItem("vp_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}
@@ -189,6 +189,7 @@
                                   <button data-tab="comments" class="on" type="button">评论</button>
                                   <button data-tab="danmaku" type="button">弹幕</button>
                                   <button data-tab="metrics" type="button">播放数据</button>
+                                  <button data-tab="audience" type="button">观众分析</button>
                                 </div>
                               </div>
               <div class="sub" id="sub-comments">
@@ -220,6 +221,18 @@
                             <thead><tr><th>快照时间</th><th class="num">播放</th><th class="num">点赞</th><th class="num">投币</th><th class="num">收藏</th><th class="num">分享</th><th class="num">弹幕</th><th class="num">评论</th></tr></thead>
                             <tbody></tbody>
                           </table></div>
+                        </div>
+                      </div>
+
+                      <div class="sub" id="sub-audience" hidden>
+                        <div class="stack">
+                          <div class="panel panel-pad">
+                            <div class="panel-title" style="margin-bottom:10px">观众构成概览</div>
+                            <div class="ch-kpis" id="audience-kpis"></div>
+                          </div>
+                          <div class="panel panel-pad"><div class="panel-title" style="margin-bottom:10px">等级分布</div><div id="audience-lv"></div></div>
+                          <div class="panel panel-pad"><div class="panel-title" style="margin-bottom:10px">IP 属地</div><div id="audience-loc"></div></div>
+                          <div class="panel panel-pad"><div class="panel-title" style="margin-bottom:10px">性别</div><div id="audience-sex"></div></div>
                         </div>
                       </div>
               
@@ -459,7 +472,7 @@
 
 <div class="toast-host" id="toasts"></div>
 
-<script src="app.js?v=29"></script>
+<script src="app.js?v=31"></script>
 <script src="trace.js?v=4"></script>
 <script>window.VidInsights.start();</script>
 </body>

@@ -1374,12 +1374,13 @@
     if (state.dataTab === "comments") loadComments();
     if (state.dataTab === "danmaku") loadDanmaku();
     if (state.dataTab === "metrics") loadMetrics();
+    if (state.dataTab === "audience") loadAudience();
   }
   $("data-tabs").querySelectorAll("button").forEach((b) => (b.onclick = () => {
     $("data-tabs").querySelectorAll("button").forEach((x) => x.classList.remove("on"));
     b.classList.add("on");
     state.dataTab = b.dataset.tab;
-    ["comments", "danmaku", "metrics"].forEach((t) => ($("sub-" + t).hidden = t !== state.dataTab));
+    ["comments", "danmaku", "metrics", "audience"].forEach((t) => ($("sub-" + t).hidden = t !== state.dataTab));
     loadDataTab();
   }));
   $("comments-refresh").onclick = () => loadComments();
@@ -1458,6 +1459,42 @@
         : `<tr><td colspan="8"><p class="empty">还没有快照</p></td></tr>`;
     } catch (e) {
       $("metrics-chart").innerHTML = `<p class="empty err-text">${esc(String(e.message || e))}</p>`;
+    }
+  }
+
+  /* ---------- 观众分析：等级 / IP 属地 / 性别 / 弹幕发送者（数据来自 /api/works/{pk}/insights 的 audience 区块） ---------- */
+  function hbRows(items, color) {
+    const max = Math.max(...items.map((r) => r.count || 0), 1);
+    return `<div class="ch-hbars">` + items.map((r) => {
+      const w = Math.max(2, ((r.count || 0) / max) * 100);
+      return `<div class="ch-hb-row"><span class="ch-hb-label clip">${esc(r.name)}</span><span class="ch-hb-track"><span class="ch-hb-fill" style="width:${w.toFixed(1)}%;background:${color}"></span></span><span class="ch-hb-val num">${fmt(r.count)} · ${r.share}%</span></div>`;
+    }).join("") + `</div>`;
+  }
+  async function loadAudience() {
+    const pk = state.work_pk;
+    if (!pk) return;
+    try {
+      const a = (await api(`/api/works/${pk}/insights`)).audience || {};
+      const totalLv = (a.lv_dist || []).reduce((s, r) => s + (r.count || 0), 0);
+      const pct = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : null);
+      const kpis = [
+        a.unique_senders ? { k: "独立发送者", v: fmt(a.unique_senders), s: esc(a.sender_note || "") } : null,
+        a.sender_repeat_rate != null ? { k: "弹幕重复率", v: a.sender_repeat_rate + "%", s: "同一观众发多条弹幕的占比，越高说明回头互动越多" } : null,
+        a.vip_count ? { k: "大会员", v: a.vip_count + " 人", s: `占已知资料观众 ${a.vip_ratio}%` } : null,
+        a.sex_known ? { k: "性别已知", v: fmt(a.sex_known) + " 人", s: "未填性别的观众不计入性别分布" } : null,
+        totalLv ? { k: "等级已知", v: fmt(totalLv) + " 人", s: "等级来自评论者资料，未登录或隐藏者不计入" } : null,
+      ].filter(Boolean);
+      $("audience-kpis").innerHTML = kpis.length
+        ? kpis.map((r) => `<div><b>${r.v}</b><span>${r.k}</span>${r.s ? `<i class="aud-note">${r.s}</i>` : ""}</div>`).join("")
+        : `<span class="muted" style="font-size:13px">暂无观众资料数据</span>`;
+      const lvRows = (a.lv_dist || []).map((r) => ({ name: `Lv${r.lv}`, count: r.count, share: pct(r.count, totalLv) }));
+      $("audience-lv").innerHTML = lvRows.length ? hbRows(lvRows, CH.info) : `<p class="empty">暂无等级数据</p>`;
+      const locRows = (a.locations || []).map((r) => ({ name: r.name, count: r.count, share: pct(r.count, (a.locations || []).reduce((s, x) => s + (x.count || 0), 0)) }));
+      $("audience-loc").innerHTML = locRows.length ? hbRows(locRows, CH.accent) : `<p class="empty">评论未提供 IP 属地</p>`;
+      const sexRows = (a.sex_dist || []).map((r) => ({ name: r.name, count: r.count, share: pct(r.count, a.sex_known) }));
+      $("audience-sex").innerHTML = sexRows.length ? hbRows(sexRows, CH.neu) : `<p class="empty">暂无性别数据</p>`;
+    } catch (e) {
+      $("audience-kpis").innerHTML = `<p class="empty err-text">${esc(String(e.message || e))}</p>`;
     }
   }
 
