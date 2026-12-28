@@ -125,8 +125,10 @@ class DouyinShareAdapter:
         except httpx.HTTPError as exc:
             raise AdapterError(RATE_LIMITED, "douyin", f"短链解析网络错误：{exc}", retriable=True) from exc
         location = resp.headers.get("location", "")
-        m = re.search(r"/(?:video|note)/(\d{15,20})", location)
+        m = re.search(r"/(?:video|note|slides)/(\d{15,20})", location)
         if not m:
+            if "/share/user/" in location or "/user/" in location:
+                raise AdapterError(NOT_FOUND, "douyin", "短链指向的是用户主页，不是单个作品——请分享具体作品（在作品页点分享→复制链接）")
             raise AdapterError(
                 UPSTREAM_CHANGED,
                 "douyin",
@@ -139,7 +141,7 @@ class DouyinShareAdapter:
         self._throttle()
         ttwid = self._ensure_ttwid()
         last_err: Exception | None = None
-        for kind in ("video", "note"):  # 视频 / 图文两种页面形态，字段同源
+        for kind in ("video", "note", "slides"):  # 视频 / 图文 / 图集三种页面形态，字段同源（slides 页本身是壳，数据落在 video/note 页）
             try:
                 resp = self._http().get(
                     f"https://www.iesdouyin.com/share/{kind}/{aweme_id}/",
