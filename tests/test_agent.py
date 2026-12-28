@@ -267,8 +267,7 @@ def test_ask_stream_emits_ordered_events(tmp_path, monkeypatch):
     )
     monkeypatch.setenv("VID_INSIGHTS_DATA_DIR", str(tmp_path))
     get_settings.cache_clear()
-    monkeypatch.setattr(agent_mod.llm, "chat", lambda settings, messages, max_tokens=500, model=None: fake(messages, max_tokens))
-    q, cancel = agent_mod.ask_stream("库里有哪些视频？各自互动数据怎么样？")
+    q, cancel = agent_mod.ask_stream("库里有哪些视频？各自互动数据怎么样？", chat_fn=lambda messages, max_tokens=500, model=None: fake(messages, max_tokens))
     events = []
     while True:
         ev = q.get(timeout=5)

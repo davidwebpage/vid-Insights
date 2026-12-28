@@ -772,9 +772,6 @@ def ask(
     if not question:
         raise ValueError("问题不能为空")
     settings = get_settings()
-    if chat_fn is None and not llm.llm_available(settings):
-        # 注入 chat_fn 的离线测试/演示不需要真实 LLM 配置
-        raise ValueError("未配置 LLM（.env 里的 VID_INSIGHTS_LLM_* 三项），Agent 无法运行")
     # 治理参数：显式传入优先，否则取配置（可观测、可调），最终回落到模块默认值
     if max_rounds is None:
         max_rounds = int(getattr(settings, "agent_max_rounds", MAX_ROUNDS))
@@ -782,7 +779,10 @@ def ask(
         max_tokens_total = int(getattr(settings, "agent_max_tokens", MAX_TOKENS_TOTAL))
     tool_timeout_s = float(getattr(settings, "agent_tool_timeout_s", 45.0))
     context_max_bytes = int(getattr(settings, "agent_context_max_bytes", 262144))
-    chat_fn = chat_fn or (lambda messages, max_tokens: llm.chat(settings, messages, max_tokens=max_tokens, model=model))
+    if chat_fn is None:
+        if not llm.llm_available(settings):
+            raise ValueError("未配置 LLM（.env 里的 VID_INSIGHTS_LLM_* 三项），Agent 无法运行")
+        chat_fn = lambda messages, max_tokens: llm.chat(settings, messages, max_tokens=max_tokens, model=model)
 
     def notify(event: dict) -> None:
         if emit is None:
@@ -1286,6 +1286,7 @@ def ask_stream(
     history: list[dict] | None = None,
     max_rounds: int = MAX_ROUNDS,
     max_tokens_total: int = MAX_TOKENS_TOTAL,
+    chat_fn=None,
 ):
     """启动一次会话，返回 (event_queue, cancel_fn)。
 
@@ -1307,7 +1308,7 @@ def ask_stream(
     def runner() -> None:
         run_key = None
         try:
-            ask(question, work_pk=work_pk, model=model, history=history, max_rounds=max_rounds, max_tokens_total=max_tokens_total, emit=emit, cancel_event=cancel_event)
+            ask(question, work_pk=work_pk, model=model, history=history, max_rounds=max_rounds, max_tokens_total=max_tokens_total, emit=emit, cancel_event=cancel_event, chat_fn=chat_fn)
         except Exception as exc:  # 错误已经通过 emit({"type":"error"}) 推给前端；这里再兜底一次
             if not cancel_event.is_set():
                 q.put({"type": "error", "message": str(exc)[:300]})
