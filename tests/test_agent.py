@@ -231,20 +231,36 @@ def test_context_compression_folds_old_rounds_and_is_traced(tmp_path, monkeypatc
 
 
 def test_parse_failure_counter_actually_stops_after_two(tmp_path, monkeypatch):
-    class BadChat:
+    """坏 JSON（{ 开头但解析失败）连续两次 → 中断；纯 Markdown 文本 → 降级为直接回答。"""
+    class BadJsonChat:
         def __init__(self):
             self.n = 0
 
         def __call__(self, messages, max_tokens):
             self.n += 1
-            return "这不是 JSON", {"prompt_tokens": 10, "completion_tokens": 5}
+            return '{"thought": "x", "answer": "截断', {"prompt_tokens": 10, "completion_tokens": 5}  # { 开头但被截断
 
-    bad = BadChat()
+    bad = BadJsonChat()
     monkeypatch.setenv("VID_INSIGHTS_DATA_DIR", str(tmp_path))
     get_settings.cache_clear()
     out = ask("随便问问", chat_fn=bad)
-    assert bad.n == 2  # 连续两次解析失败即中断（旧版会一直重试到轮次上限）
+    assert bad.n == 2  # 连续两次坏 JSON 即中断（旧版会一直重试到轮次上限）
     assert "无法解析" in out["answer"]
+
+
+def test_non_json_markdown_output_degrades_to_answer(tmp_path, monkeypatch):
+    """sensenova 偶发输出 Markdown 长文（内容正确、外壳不是 JSON）→ 直接当回答使用，不中断。"""
+    from vid_insights.pipeline.agent import ask as _ask
+
+    class MarkdownChat:
+        def __call__(self, messages, max_tokens):
+            return "# 我是数据问答 Agent\n\n## 工作流程\n- 接收问题\n- 调用工具\n- 输出报告", {"prompt_tokens": 10, "completion_tokens": 5}
+
+    monkeypatch.setenv("VID_INSIGHTS_DATA_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    out = _ask("介绍一下你自己", chat_fn=MarkdownChat())
+    assert "数据问答 Agent" in out["answer"]  # 内容直接透传为回答
+    assert "无法解析" not in out["answer"]
 
 
 def test_extract_json_tolerates_code_fence_and_braces_in_strings():

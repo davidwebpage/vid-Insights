@@ -40,7 +40,7 @@ from .trace import TraceRecorder, finish_run, new_run_id, start_run
 # ---------- 预算治理（防止模型循环失控） ----------
 MAX_ROUNDS = 6            # 单次提问内最多"模型思考"次数
 MAX_TOKENS_TOTAL = 48000  # 单次提问内的 Token 预算（入+出，按 usage 累计）：历史上下文每轮都会随 prompt 重发，预算要容得下「历史 + 最多 6 轮思考」；它只防失控循环，不限制历史长度（历史另有预算）
-THINK_MAX_TOKENS = 500    # 每轮思考的最大输出
+THINK_MAX_TOKENS = 2000   # 每轮思考的最大输出（sensenova 混合思考模型 reasoning 会占几百 token，500 会被截断成非法 JSON）
 FEEDBACK_MAX_CHARS = 1200  # 工具结果回传给模型的长度上限（压 TPM）；超长按完整行截断，见 _tool_result_feedback
 
 # ---------- 历史上下文（同一会话的先前轮次） ----------
@@ -1028,6 +1028,17 @@ def ask(
             try:
                 data = _extract_json(text)
             except (ValueError, json.JSONDecodeError) as exc:
+                # 降级救援：模型输出了带 Markdown 的长文（内容通常是对的，只是没包 JSON 外壳）。
+                # 第一次失败 → 直接把全文当作 answer 使用（标注 degraded）；
+                # 只有空输出或连续两次失败才真正中断。
+                salvaged = (text or "").strip()
+                if salvaged and parse_fails == 0 and not salvaged.lstrip().startswith("{"):
+                    end(node, status="ok", detail="输出非 JSON，已降级为直接回答", tokens_in=tin, tokens_out=tout,
+                        attrs={"latency_ms": latency_ms, "degraded": True, "raw": (text or "")[:200]}, started=t0)
+                    parse_fails = 1
+                    final_answer = _answer_text(salvaged[:4000])
+                    notify({"type": "answer", "round": rounds_used, "degraded": True})
+                    break
                 end(node, status="failed", detail=str(exc)[:160], tokens_in=tin, tokens_out=tout, attrs={"latency_ms": latency_ms, "raw": (text or "")[:200]}, started=t0)
                 parse_fails += 1
                 if parse_fails >= 2:
