@@ -416,6 +416,15 @@ pre.json { margin: 0; padding: 12px; border-radius: var(--radius-sm); background
 .player .poster-hover .ic { width: 36px; height: 36px; color: #fff; fill: currentColor; stroke: none; filter: drop-shadow(0 2px 6px rgba(0, 0, 0, .5)); }
 .player .poster-stats { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 12px; padding: 18px 9px 6px; color: #fff; font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0, 0, 0, .7); background: linear-gradient(transparent, rgba(0, 0, 0, .72)); pointer-events: none; }
 .player .poster-stats > span { display: inline-flex; align-items: center; gap: 3px; }
+/* 抖音预览：图集翻页按钮 + 计数 */
+.player .poster.douyin-note { cursor: default; }
+.player .poster.douyin-note img { cursor: default; }
+.player .dprev, .player .dnext { position: absolute; top: 50%; transform: translateY(-50%); width: 34px; height: 44px; border: 0; border-radius: 8px; background: rgba(0, 0, 0, .45); color: #fff; font-size: 22px; line-height: 1; cursor: pointer; transition: background .15s ease; z-index: 2; }
+.player .dprev { left: 8px; }
+.player .dnext { right: 8px; }
+.player .dprev:hover, .player .dnext:hover { background: rgba(0, 0, 0, .72); }
+.player .dprev:disabled, .player .dnext:disabled { opacity: .25; cursor: default; }
+.player .dcount { position: absolute; top: 8px; right: 10px; padding: 2px 8px; border-radius: 99px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .player .poster-stats .stat-ic { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6; }
 .player .poster-title { display: block; width: 100%; margin: 8px 0 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--ink); }
 .player .poster-title:hover { color: var(--accent-ink); }

@@ -199,6 +199,12 @@ class DouyinShareAdapter:
             duration_ms = 0
         tags = [t.get("hashtag_name") for t in (item.get("text_extra") or []) if (t.get("hashtag_name") or "").strip()]
         cover_urls = (((item.get("video") or {}).get("cover") or {}).get("url_list")) or []
+        # 播放/预览素材：视频作品拼 302 播放链（video 标签可直接吃，CORS *）；图集作品取图片列表
+        pa_uri = ((item.get("video") or {}).get("play_addr") or {}).get("uri") or ""
+        video_play_url = ""
+        if pa_uri and "://" not in pa_uri:
+            video_play_url = f"https://aweme.snssdk.com/aweme/v1/play/?video_id={pa_uri}&ratio=720p&line=0"
+        images = [((im.get("url_list") or [""])[0]) for im in (item.get("images") or []) if im.get("url_list")]
         return {
             "platform": "douyin",
             "work_id": aweme_id,
@@ -217,8 +223,11 @@ class DouyinShareAdapter:
             },
             "tags": [t for t, _ in _dedupe(tags)],
             "cover_url": cover_urls[0] if cover_urls else "",
+            "video_play_url": video_play_url,
+            "images": images[:10],
             "aweme_type": item.get("aweme_type"),
-            "raw": item,
+            # media 字段同时注入 raw：API 层从 work.raw 透出，前端据此渲染抖音预览
+            "raw": {**item, "cover_url": cover_urls[0] if cover_urls else "", "video_play_url": video_play_url, "images": images[:10], "aweme_type": item.get("aweme_type")},
         }
 
     def close(self) -> None:

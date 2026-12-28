@@ -19,7 +19,7 @@ import time
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -513,6 +513,11 @@ def work_detail(work_pk: int):
             "desc": work.desc,
             # 视频数据补充：封面 / 分区 / 版权类型 / 分辨率（都来自采集时保存的平台原始响应）
             "pic": raw.get("pic") or "",
+            # 抖音媒体字段：分享页解析出的封面 / 播放链 / 图集图片（B 站作品为空，走 pic）
+            "cover_url": raw.get("cover_url") or "",
+            "video_play_url": raw.get("video_play_url") or "",
+            "images": raw.get("images") or [],
+            "aweme_type": raw.get("aweme_type"),
             "tname": raw.get("tname_v2") or raw.get("tname") or "",
             "copyright": int(raw.get("copyright") or 0),
             "dimension": f"{dimension.get('width', 0)}×{dimension.get('height', 0)}" if dimension else "",
@@ -551,6 +556,31 @@ def work_detail(work_pk: int):
                 for s in snaps
             ],
         }
+
+
+@app.get("/api/proxy/video")
+def proxy_video(url: str):
+    """抖音播放链代理：浏览器 <video> 直接吃 aweme.snssdk.com 的 302 签名链会被 CORS 拦
+    （302 中间域无 Access-Control-Allow-Origin），由后端流式转发。仅允许抖音域名白名单。"""
+    import re as _re
+    import httpx as _httpx
+
+    if not _re.match(r"https://(aweme[.]snssdk[.]com|www[.]douyin[.]com)/aweme/v1/play(_wm)?/[?]", url or ""):
+        raise HTTPException(403, "仅允许抖音播放链")
+    try:
+        # 抖音单视频 ~5-20MB：全量收到内存再回，避免流式转发与浏览器 Range 协商不一致
+        # 引发 ERR_CONTENT_LENGTH_MISMATCH（上游限速时 chunked 断流）
+        with _httpx.Client(timeout=60, follow_redirects=True, headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15"}) as client:
+            resp = client.get(url)
+        if resp.status_code != 200:
+            raise HTTPException(502, f"上游返回 {resp.status_code}")
+        return Response(
+            content=resp.content,
+            media_type=resp.headers.get("content-type", "video/mp4"),
+            headers={"Accept-Ranges": "none", "Cache-Control": "private, max-age=3600"},
+        )
+    except _httpx.HTTPError as exc:
+        raise HTTPException(502, f"视频流拉取失败：{exc}")
 
 
 @app.get("/api/works/{work_pk}/profile")

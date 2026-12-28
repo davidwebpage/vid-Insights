@@ -273,15 +273,17 @@
     return false;
   }
 
-  // 播放器区域先放封面（不加载播放器，省流量也不黑屏）；点击后再换成 B 站播放器
+  // 播放器区域先放封面（不加载播放器，省流量也不黑屏）；点击后再换成播放器
   // 卡片样式模仿 B 站首页：封面 + 底部渐变数据条（播放/弹幕/时长）+ 标题；点封面或标题即播放
   function renderPlayerPoster(d) {
+    const isDouyin = d.platform === "douyin";
     // 按封面真实宽高比显示，避免 object-fit: cover 裁掉标题/字幕；加载失败再退回 16:9
     const dim = (d.dimension || "").match(/(\d+)\s*[×x]\s*(\d+)/);
-    const ratio = dim ? `${+dim[1]} / ${+dim[2]}` : "16 / 9";
+    const ratio = dim ? `${+dim[1]} / ${+dim[2]}` : (isDouyin && d.aweme_type === 2 ? "4 / 3" : "16 / 9");
     const box = $("player-box");
     box.style.setProperty("--player-ratio", ratio);
-    const pic = https(d.pic);
+    const pic = https(isDouyin ? d.cover_url : d.pic);
+    if (isDouyin) return renderDouyinPlayer(d, pic);
     if (!pic) {
       box.innerHTML = `<iframe src="https://player.bilibili.com/player.html?bvid=${encodeURIComponent(d.bvid)}&page=1&autoplay=0&high_quality=1&danmaku=1" allowfullscreen scrolling="no" title="${esc(d.title)}"></iframe>`;
       return;
@@ -310,17 +312,87 @@
     $("player-poster-title").onclick = () => playVideo(0);
   }
 
+  // 抖音预览：图集显示首页大图（可翻页）；视频作品点封面即内嵌 <video> 播放（302 播放链 CORS *）
+  function renderDouyinPlayer(d, pic) {
+    const box = $("player-box");
+    const L = d.latest || {};
+    const imgs = (d.images || []).map(https).filter(Boolean);
+    if (imgs.length) {
+      const stats = `<span class="poster-stats"><span title="点赞 ${fmt(L.like)}">${icon("play-count", "stat-ic")}${compact(L.like)}</span><span title="评论 ${fmt(L.reply)}">${icon("danmaku-count", "stat-ic")}${compact(L.reply)}</span><span>${imgs.length} 张</span></span>`;
+      const draw = (i) => {
+        box.innerHTML = `<div class="poster-card">
+          <div class="poster douyin-note" aria-label="抖音图集预览">
+            <img src="${esc(imgs[i])}" alt="" referrerpolicy="no-referrer">
+            ${imgs.length > 1 ? `<button type="button" class="dprev" aria-label="上一张" ${i === 0 ? "disabled" : ""}>‹</button><button type="button" class="dnext" aria-label="下一张" ${i === imgs.length - 1 ? "disabled" : ""}>›</button><span class="dcount">${i + 1}/${imgs.length}</span>` : ""}
+            ${stats}
+          </div>
+          <a class="poster-title" href="${esc(douyinUrl(d))}" target="_blank" rel="noopener" title="在抖音打开（图集不支持内嵌播放）">${esc(d.title)} ${icon("ext")}</a>
+        </div>`;
+        const prev = box.querySelector(".dprev"), next = box.querySelector(".dnext");
+        if (prev) prev.onclick = () => draw(i - 1);
+        if (next) next.onclick = () => draw(i + 1);
+        const img = box.querySelector("img");
+        const fit = () => { if (img.naturalWidth) box.style.setProperty("--player-ratio", `${img.naturalWidth} / ${img.naturalHeight}`); };
+        if (img.complete && img.naturalWidth) fit(); else img.onload = fit;
+      };
+      draw(0);
+      return;
+    }
+    // 视频作品：封面海报，点击换 <video>（302 播放链带签名时效，点开时实时拼）
+    if (!pic) {
+      box.innerHTML = `<div class="poster-card"><div class="poster douyin-note"><span class="muted" style="font-size:13px">抖音作品（无封面数据）</span></div><a class="poster-title" href="${esc(douyinUrl(d))}" target="_blank" rel="noopener">${esc(d.title)} ${icon("ext")}</a></div>`;
+      return;
+    }
+    const stats = `<span class="poster-stats"><span title="点赞 ${fmt(L.like)}">${icon("play-count", "stat-ic")}${compact(L.like)}</span><span title="评论 ${fmt(L.reply)}">${icon("danmaku-count", "stat-ic")}${compact(L.reply)}</span><span>${mmss(d.duration_s)}</span></span>`;
+    box.innerHTML = `<div class="poster-card">
+      <button type="button" class="poster" id="player-poster" aria-label="播放视频">
+      <img src="${esc(pic)}" alt="" referrerpolicy="no-referrer">
+      <span class="poster-hover"><svg class="ic"><use href="#i-play"/></svg></span>
+      ${stats}
+      </button>
+      <button type="button" class="poster-title" id="player-poster-title" title="${esc(d.title)}">${esc(d.title)}</button>
+    </div>`;
+    const img = $("player-poster").querySelector("img");
+    const fit = () => { if (img.naturalWidth) box.style.setProperty("--player-ratio", `${img.naturalWidth} / ${img.naturalHeight}`); };
+    if (img.complete && img.naturalWidth) fit(); else img.onload = fit;
+    const play = async () => {
+      const url = d.video_play_url;
+      if (!url) return toast("该作品暂无可内嵌播放的视频流，请在抖音打开", true);
+      box.innerHTML = `<div class="poster douyin-note"><span class="muted" style="font-size:13px">正在拉取视频流…</span></div>`;
+      // 302 签名链跨域被 CORS 拦（中间域无 Allow-Origin），走自家后端代理（同源流式转发）
+      const proxied = `${apiBase()}/api/proxy/video?url=${encodeURIComponent(url)}`;
+      box.innerHTML = `<video class="douyin-video" src="${esc(proxied)}" controls autoplay playsinline style="width:100%;height:100%;object-fit:contain;background:#000;border-radius:inherit"></video>`;
+      const el = box.querySelector("video");
+      el.onerror = () => {
+        box.innerHTML = `<div class="poster douyin-note"><span class="muted" style="font-size:13px">视频流拉取失败（签名可能已过期），<a href="${esc(douyinUrl(d))}" target="_blank" rel="noopener">在抖音打开</a> 或刷新页面重新采集</span></div>`;
+      };
+    };
+    $("player-poster").onclick = play;
+    $("player-poster-title").onclick = play;
+  }
+
+  function douyinUrl(d) {
+    return `https://www.douyin.com/video/${encodeURIComponent(d.bvid)}`;
+  }
+
   function renderVideoData(d) {
+    const isDouyin = d.platform === "douyin";
     const copy = d.copyright === 2 ? "转载" : d.copyright === 1 ? "自制" : "";
-    $("workinfo").innerHTML = `<div class="panel-title row-title">视频数据<a class="link-btn faint" href="https://www.bilibili.com/video/${encodeURIComponent(d.bvid)}" target="_blank" rel="noopener" title="在 B 站打开">${icon("ext")}原链</a></div>
+    const originLink = isDouyin
+      ? `<a class="link-btn faint" href="https://www.douyin.com/video/${encodeURIComponent(d.bvid)}" target="_blank" rel="noopener" title="在抖音打开">${icon("ext")}原链</a>`
+      : `<a class="link-btn faint" href="https://www.bilibili.com/video/${encodeURIComponent(d.bvid)}" target="_blank" rel="noopener" title="在 B 站打开">${icon("ext")}原链</a>`;
+    $("workinfo").innerHTML = `<div class="panel-title row-title">视频数据${originLink}</div>
       <div class="kv" style="margin-top:4px">
         <div class="kv-title"><b>${esc(d.title)}</b></div>
-        <div><span class="k">UP主</span><span class="v">${esc(d.author_name)}<span class="faint">（UID ${esc(d.author_id)}）</span></span></div>
+        <div><span class="k">${isDouyin ? "作者" : "UP主"}</span><span class="v">${esc(d.author_name)}${!isDouyin && d.author_id ? `<span class="faint">（UID ${esc(d.author_id)}）</span>` : ""}</span></div>
         <div><span class="k">发布时间</span><span class="v num">${(d.published_at || "").slice(0, 10) || "—"}</span></div>
         <div><span class="k">时长</span><span class="v">${dur(d.duration_s)}${d.pages > 1 ? `<span class="faint"> · ${d.pages} P</span>` : ""}</span></div>
         ${d.dimension ? `<div><span class="k">分辨率</span><span class="v num">${esc(d.dimension)}</span></div>` : ""}
-        <div><span class="k">分区</span><span class="v">${esc(d.tname || "—")}${copy ? `<span class="faint"> · ${copy}</span>` : ""}</span></div>
-        <div><span class="k">BV 号</span><span class="v mono">${esc(d.bvid)}</span></div>
+        ${isDouyin
+          ? `<div><span class="k">类型</span><span class="v">${d.aweme_type === 2 ? "图集" : "视频"}${d.images && d.images.length ? `<span class="faint"> · ${d.images.length}+ 张图</span>` : ""}</span></div>
+        <div><span class="k">作品 ID</span><span class="v mono">${esc(d.bvid)}</span></div>`
+          : `<div><span class="k">分区</span><span class="v">${esc(d.tname || "—")}${copy ? `<span class="faint"> · ${copy}</span>` : ""}</span></div>
+        <div><span class="k">BV 号</span><span class="v mono">${esc(d.bvid)}</span></div>`}
         <div><span class="k">简介</span><span class="v muted">${esc((d.desc || "—").slice(0, 120))}</span></div>
       </div>`;
   }
