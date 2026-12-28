@@ -1,0 +1,24 @@
+# 部署用：PostgreSQL + 后端 API。前端（src/vid_insights/web/index.html）单独扔 Cloudflare Pages。
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vid_insights
+      POSTGRES_PASSWORD: vid_insights
+      POSTGRES_DB: vid_insights
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+  api:
+    build: .
+    environment:
+      VID_INSIGHTS_DB_URL: postgresql+psycopg://vid_insights:vid_insights@db:5432/vid_insights
+      VID_INSIGHTS_CORS_ORIGINS: "*"   # 前端上线后改成你的 Cloudflare Pages 域名
+      VID_INSIGHTS_LLM_BASE_URL: ${VID_INSIGHTS_LLM_BASE_URL:-}
+      VID_INSIGHTS_LLM_API_KEY: ${VID_INSIGHTS_LLM_API_KEY:-}
+      VID_INSIGHTS_LLM_MODEL: ${VID_INSIGHTS_LLM_MODEL:-}
+    depends_on:
+      - db
+    ports:
+      - "8000:8000"
+volumes:
+  pgdata:

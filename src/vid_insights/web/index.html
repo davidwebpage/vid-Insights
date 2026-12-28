@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="zh" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vid Insights · 视频洞察 Agent</title>
+<meta name="description" content="多平台视频数据采集与分析：采集 → 落库 → 可回溯引用的报告，全程 Trace 可观测。">
+<!-- 站点图标：松绿底 + 白色脉搏线 + 暖金回声点（与页面 brand-mark 同源）；带版本号强制浏览器丢弃旧的默认地球图标缓存 -->
+<link rel="icon" type="image/svg+xml" href="favicon.svg?v=2">
+<link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2">
+<link rel="icon" href="favicon.ico?v=2" sizes="16x16 32x32 48x48">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
+<link rel="mask-icon" href="favicon.svg?v=2" color="#1f6b58">
+<meta name="theme-color" content="#1f6b58">
+<meta name="application-name" content="Vid Insights">
+<meta name="apple-mobile-web-app-title" content="Vid Insights">
+<link rel="stylesheet" href="styles.css?v=27">
+<script>
+  // 尽早套用主题，避免首屏闪烁
+  try { document.documentElement.dataset.theme = localStorage.getItem("vp_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}
+</script>
+</head>
+<body>
+
+<!-- 图标精灵 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+  <symbol id="i-gauge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12l4.5-4.5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+  <symbol id="i-net" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="19" r="2.5"/><path d="M12 7.5V12M12 12l-5.5 5M12 12l5.5 5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8"/></symbol>
+  <symbol id="i-flow" viewBox="0 0 24 24"><rect x="3" y="9" width="6" height="6" rx="1.5"/><rect x="15" y="9" width="6" height="6" rx="1.5"/><path d="M9 12h6"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19a2 2 0 0 0 2 2h13v-4"/><path d="M8.5 7.5h6M8.5 11h4"/></symbol>
+  <symbol id="i-mem" viewBox="0 0 24 24"><path d="M12 3v7M8 10h8l1.5 5h-11zM12 15v6"/><path d="M8 21h8"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2M14 19h3M19 19h2v2h-2zM14 21h1"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M15 8l4 4-4 4M19 12H9"/></symbol>
+  <symbol id="i-login" viewBox="0 0 24 24"><path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 8l4 4-4 4M14 12H4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" stroke-linejoin="round"/></symbol>
+  <symbol id="i-play-count" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M10 9.2v5.6l4.8-2.8z" stroke-linejoin="round"/></symbol>
+  <symbol id="i-danmaku-count" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><path d="M6.5 9h7M6.5 13h10M6.5 16.5h5"/></symbol>
+</svg>
+
+<div class="app">
+  <!-- ============ 侧栏 ============ -->
+  <aside class="rail">
+    <a class="brand" href="#/dashboard">
+      <span class="brand-mark"><svg class="ic"><use href="#i-pulse"/></svg></span>
+      <span class="brand-name">Vid Insights</span>
+    </a>
+    <div class="rail-sub">懂视频数据的 AI Agent · 让每条观众声音都有回响</div>
+    <nav class="nav" id="nav">
+      <a href="#/dashboard" data-r="dashboard"><svg class="ic"><use href="#i-gauge"/></svg>分析面板</a>
+      <a href="#/works" data-r="works"><svg class="ic"><use href="#i-list"/></svg>洞察记录</a>
+      <a href="#/agent" data-r="agent"><svg class="ic"><use href="#i-spark"/></svg>细节对话</a>
+      <a href="#/trace" data-r="trace"><svg class="ic"><use href="#i-clock"/></svg>Trace 追踪</a>
+    </nav>
+    <div class="rail-foot">
+      <button class="conn" id="conn" type="button" title="后端连接设置"><span class="dot"></span><span id="conn-text">检查后端…</span></button>
+      <div class="rail-meta" id="rail-meta">—</div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <!-- ============ 顶栏 ============ -->
+    <header class="topbar">
+      <div class="crumbs" id="crumbs"><h1 id="page-title">分析面板</h1></div>
+      <div class="topbar-actions">
+        <button class="btn ghost icon" id="theme-toggle" type="button" title="切换明暗主题" aria-label="切换明暗主题"><svg class="ic"><use id="theme-icon" href="#i-moon"/></svg></button>
+      </div>
+    </header>
+
+    <!-- 后端地址设置 -->
+    <div class="pop" id="api-pop" hidden>
+      <h3>后端地址</h3>
+      <p>本机使用留空即可；前端单独部署（如 Cloudflare Pages）时填后端域名，后端已开 CORS。</p>
+      <div class="row">
+        <input type="text" id="api" class="spacer" placeholder="http://127.0.0.1:8000" spellcheck="false">
+        <button class="btn sm" id="api-save" type="button">保存</button>
+      </div>
+    </div>
+
+    <div class="views" id="views">
+
+      <!-- ============ 分析面板 ============ -->
+      <section class="view dashboard" id="view-dashboard" hidden>
+       <div class="dash-scroll" id="dash-scroll">
+        <div class="dash-inner">
+        <!-- 启动态：居中输入，无预览框 -->
+        <div class="dash-launch" id="dash-launch">
+          <div class="dash-hero">
+            <div class="dash-hero-ic"><svg class="ic"><use href="#i-pulse"/></svg></div>
+            <h2>输入链接或 BV 号开始 AI 分析</h2>
+            <p class="muted">采集评论与弹幕 → 落库 → 生成可回溯引用的洞察报告，全程 Trace 可追踪</p>
+          </div>
+          <div class="dash-input panel">
+            <div class="composer-main">
+              <div class="field grow">
+                <input type="text" id="bvid" placeholder="输入 B 站链接 / BV 号，或抖音链接 / 分享口令，自动识别平台" spellcheck="false" autocomplete="off">
+              </div>
+              <button class="btn" id="go" type="button"><svg class="ic"><use href="#i-spark"/></svg>开始 AI 分析</button>
+            </div>
+            <div class="composer-opts">
+              <div class="field">
+                <label for="maxc">评论上限</label>
+                <input type="number" id="maxc" value="1000" min="10" max="20000" step="100">
+              </div>
+              <div class="field">
+                <label for="model">模型选择</label>
+                <select id="model" title="归纳模型">
+                  <option value="sensenova-6.9-flash" selected>sensenova-6.9-flash（默认）</option>
+                  <option value="Qwen/Qwen3-8B">Qwen3-8B（快）</option>
+                  <option value="Qwen/Qwen3.5-4B">Qwen3.5-4B</option>
+                </select>
+              </div>
+              <label class="switch" style="height:36px"><input type="checkbox" id="usellm" checked><span class="track"></span>LLM 归纳</label>
+            </div>
+          </div>
+          <div class="launch-login"><span class="muted" id="launch-login-state">B 站未登录（匿名评论每页仅 3 条）</span><button type="button" class="link-btn" id="launch-login-btn"><svg class="ic"><use href="#i-login"/></svg>扫码登录 B 站，采集更完整</button></div>
+          <!-- 采集流程：轮播式进度，不展示具体步骤条与日志 -->
+          <div class="carousel" id="carousel" hidden aria-live="polite">
+            <div class="carousel-track" id="carousel-track"></div>
+            <div class="carousel-dots" id="carousel-dots"></div>
+          </div>
+          <div id="err" class="err-text" hidden style="margin-top:12px"></div>
+        </div>
+
+        <!-- 结果态：预览 + 数据 + 报告 + 数据维度 -->
+        <div class="dash-result" id="dash-result" hidden>
+          <div class="dash-result-head">
+            <button class="btn ghost sm" id="bili-login-open" type="button" title="B 站登录状态与扫码登录"><svg class="ic"><use href="#i-login"/></svg><span id="bili-login-open-text">扫码登录 B 站</span></button>
+          </div>
+          <div class="alert warn coverage-banner" id="coverage-banner" hidden>
+            <svg class="ic"><use href="#i-alert"/></svg>
+            <div class="coverage-main">
+              <div id="coverage-text"></div>
+            </div>
+          </div>
+          <div class="dash-grid">
+            <div>
+              <div class="player" id="player-box"><span>采集后在这里播放视频</span></div>
+              <div class="panel panel-pad" id="workinfo" style="margin-top:14px"></div>
+              <div class="panel panel-pad" id="authorinfo" style="margin-top:14px"></div>
+              <div class="panel panel-pad" id="tagbox" style="margin-top:14px"></div>
+              <div class="panel panel-pad" id="summarybox" style="margin-top:14px"></div>
+            </div>
+            <div>
+              <div id="alert" class="alert danger" hidden><svg class="ic"><use href="#i-alert"/></svg><span id="alert-text"></span></div>
+              <div class="kpis" id="cards"></div>
+              <div id="report-entry" class="report-entry" hidden>
+                <div class="report-entry-main">
+                  <div><b>观众反馈分析报告</b><span class="muted" id="report-entry-meta"></span></div>
+                  <div class="report-entry-actions">
+                    <button class="btn sm" id="open-report-page" type="button"><svg class="ic"><use href="#i-doc"/></svg>查看完整报告</button>
+                  </div>
+                </div>
+              </div>
+              <div id="dash-data">
+                              <div class="sec-title">数据维度</div>
+                              <div class="filter-bar">
+                                <div class="seg" id="data-tabs">
+                                  <button data-tab="comments" class="on" type="button">评论</button>
+                                  <button data-tab="danmaku" type="button">弹幕</button>
+                                  <button data-tab="metrics" type="button">播放数据</button>
+                                </div>
+                              </div>
+              <div class="sub" id="sub-comments">
+                        <div class="filter-bar">
+                          <div class="field"><label for="minlike">最低点赞</label><input type="number" id="minlike" value="0" min="0"></div>
+                          <div class="field"><label for="climit">条数</label><input type="number" id="climit" value="100" min="10" max="600" step="10"></div>
+                          <button class="btn ghost sm" id="comments-refresh" type="button"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button>
+                        </div>
+                        <div class="panel table-wrap table-scroll"><table id="comments-table">
+                          <thead><tr><th style="width:86px">类型</th><th style="width:150px">作者</th><th>内容</th><th class="num" style="width:76px">赞</th><th style="width:104px">日期</th></tr></thead>
+                          <tbody></tbody>
+                        </table></div>
+                      </div>
+              
+                      <div class="sub" id="sub-danmaku" hidden>
+                        <div class="stack">
+                          <div class="panel panel-pad"><div class="panel-title" style="margin-bottom:10px">每 30 秒弹幕量</div><div id="danmaku-dist"></div></div>
+                          <div class="panel table-wrap table-scroll"><table id="danmaku-table">
+                            <thead><tr><th style="width:96px">时间点</th><th>内容</th></tr></thead>
+                            <tbody></tbody>
+                          </table></div>
+                        </div>
+                      </div>
+              
+                      <div class="sub" id="sub-metrics" hidden>
+                        <div class="stack">
+                          <div class="panel panel-pad"><div class="panel-title" style="margin-bottom:8px">播放量趋势（每日快照）</div><div id="metrics-chart"></div></div>
+                          <div class="panel table-wrap"><table id="metrics-table">
+                            <thead><tr><th>快照时间</th><th class="num">播放</th><th class="num">点赞</th><th class="num">投币</th><th class="num">收藏</th><th class="num">分享</th><th class="num">弹幕</th><th class="num">评论</th></tr></thead>
+                            <tbody></tbody>
+                          </table></div>
+                        </div>
+                      </div>
+              
+              </div>
+            </div>
+          </div>
+
+        </div>
+       </div>
+       </div>
+
+       <!-- 底部全宽对话框：启动态与结果态共用；发送后形变飞入「细节对话」 -->
+       <div class="dash-dock" id="dash-dock">
+         <div class="dock-inner">
+           <div class="dock-context" id="dock-context" hidden>
+             <span class="ctx-chip"><svg class="ic"><use href="#i-spark"/></svg><span class="ctx-label">正在针对</span><b id="dock-ctx-title"></b><span class="ctx-tail">提问</span>
+               <button type="button" class="ctx-clear" id="dock-ctx-clear" title="清除上下文，问整个数据库"><svg class="ic"><use href="#i-x"/></svg></button></span>
+           </div>
+           <div class="dock-composer" id="dock-composer">
+             <textarea id="dash-ask-q" rows="1" placeholder="直接问 AI，例如：库里哪个视频互动率最高？BV1GJ411x7h7 的观众在聊什么？" spellcheck="false"></textarea>
+             <div class="dock-foot">
+               <div class="dock-tools">
+                 <div class="field model-pick">
+                   <select id="dock-model" title="Agent 模型">
+                     <option value="sensenova-6.9-flash" selected>sensenova-6.9-flash（默认）</option>
+                  <option value="Qwen/Qwen3-8B">Qwen3-8B（快）</option>
+                     <option value="Qwen/Qwen3.5-4B">Qwen3.5-4B</option>
+                   </select>
+                 </div>
+                 <span class="dock-hint">Enter 发送 · Shift+Enter 换行</span>
+               </div>
+               <button class="btn send-btn dock-send" id="dash-ask-go" type="button" title="发送并进入细节对话" aria-label="发送并进入细节对话"><svg class="ic"><use href="#i-arrow"/></svg></button>
+             </div>
+           </div>
+            <p class="dock-tip">不贴链接也可以：直接向 AI 提问，基于已采集的数据回答 · 发送后进入「细节对话」</p>
+          </div>
+        </div>
+
+        <!-- 右侧可侧拉打开的「最近采集」抽屉 -->
+        <button type="button" class="recent-tab" id="recent-tab" aria-label="展开或收起最近采集" aria-expanded="false"><svg class="ic"><use href="#i-left"/></svg><span>最近采集</span></button>
+        <aside class="recent-drawer" id="recent-drawer" aria-hidden="true">
+          <div class="recent-drawer-head"><span>最近采集</span><button type="button" class="recent-close" id="recent-close" title="收起"><svg class="ic"><use href="#i-x"/></svg></button></div>
+          <div id="recent-picks" class="recent-list"></div>
+        </aside>
+      </section>
+
+      <!-- ============ 分析报告（完整报告独立页；看板只放入口与摘要） ============ -->
+      <section class="view" id="view-report" hidden>
+        <div class="page-head" id="report-page-head">
+          <div>
+            <p class="muted" style="font-size:13px" id="report-page-sub">数据口径、视频概览、传播表现、情绪与主题可视化、讨论面分布、引用原话、局限说明</p>
+          </div>
+          <div class="report-page-actions">
+            <button class="btn ghost sm" id="report-page-print" type="button"><svg class="ic"><use href="#i-download"/></svg>打印 / 导出 PDF</button>
+          </div>
+        </div>
+        <div class="report-page-layout" id="report-page-body"></div>
+      </section>
+
+      <!-- ============ 洞察记录 ============ -->
+      <section class="view" id="view-works" hidden>
+        <div class="page-head">
+          <div>
+            <h2 style="font-size:17px">洞察记录 · 每个视频一行（最新数据+最新报告）</h2>
+            <p class="muted" style="font-size:13px;margin-top:2px">点击一行进入分析面板；播放与点赞取最近一次快照。</p>
+          </div>
+          <button class="btn ghost sm" id="works-refresh" type="button"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button>
+        </div>
+        <div class="panel table-wrap"><table class="click" id="works-table">
+          <thead><tr><th>标题</th><th>UP主</th><th class="num">已采评论</th><th class="num">播放</th><th class="num">点赞</th><th>快照时间</th><th style="width:210px">最新报告</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </section>
+
+      <!-- ============ 细节对话（Agent 会话） ============ -->
+      <section class="view chat" id="view-agent" hidden>
+        <aside class="chat-side">
+          <button class="btn new-chat" id="agent-new" type="button"><svg class="ic"><use href="#i-plus"/></svg>新对话</button>
+          <div class="chat-side-label">最近对话</div>
+          <div class="chat-list" id="chat-list"></div>
+          <div class="chat-side-sep"></div>
+          <div class="chat-side-label chat-mem-label"><svg class="ic"><use href="#i-mem"/></svg>长期记忆<span id="mem-count"></span></div>
+          <div class="mem-list" id="mem-list"></div>
+        </aside>
+        <div class="chat-main">
+          <div class="chat-empty" id="chat-empty">
+            <div class="chat-hero">
+              <div class="chat-hero-ic"><svg class="ic"><use href="#i-spark"/></svg></div>
+              <h2>今天想聊什么？</h2>
+            </div>
+            <div class="chat-examples" id="chat-examples">
+              <button type="button" data-q="库里有哪些视频？各自互动数据怎么样？"><svg class="ic"><use href="#i-list"/></svg>库里有哪些视频</button>
+              <button type="button" data-q="BV1GJ411x7h7 的弹幕高能点在哪？观众主要在聊什么？"><svg class="ic"><use href="#i-grid"/></svg>弹幕高能点与讨论话题</button>
+              <button type="button" data-q="BV1GJ411x7h7 的互动数据健康吗？有什么预警？"><svg class="ic"><use href="#i-info"/></svg>互动数据健康吗</button>
+              <button type="button" data-q="对比库里所有视频：哪个互动率最高？最值得继续跟进？"><svg class="ic"><use href="#i-flow"/></svg>对比所有视频</button>
+            </div>
+          </div>
+          <div class="chat-messages" id="chat-messages" hidden></div>
+          <div class="chat-composer" id="chat-composer">
+            <div class="chat-ctx-row" id="chat-ctx-row" hidden>
+              <span class="ctx-chip"><svg class="ic"><use href="#i-spark"/></svg><span class="ctx-label">上下文</span><b id="chat-ctx-title"></b>
+                <button type="button" class="ctx-clear" id="chat-ctx-clear" title="清除上下文"><svg class="ic"><use href="#i-x"/></svg></button></span>
+            </div>
+            <div id="agent-err" class="err-text" hidden></div>
+            <div class="chat-input-wrap" id="agent-composer">
+              <textarea id="agent-q" rows="1" placeholder="选择示例，或直接输入你的问题…" spellcheck="false"></textarea>
+              <div class="chat-input-foot">
+                <div class="field model-pick">
+                  <select id="agent-model" title="Agent 模型">
+                    <option value="sensenova-6.9-flash" selected>sensenova-6.9-flash（默认）</option>
+                  <option value="Qwen/Qwen3-8B">Qwen3-8B（快）</option>
+                    <option value="Qwen/Qwen3.5-4B">Qwen3.5-4B</option>
+                  </select>
+                </div>
+                <span class="chat-hint">Enter 发送 · Shift+Enter 换行</span>
+                <button class="btn ghost send-btn stop-btn" id="agent-stop" type="button" title="停止生成" hidden><svg class="ic"><use href="#i-stop"/></svg></button>
+                <button class="btn send-btn" id="agent-go" type="button" title="发送" aria-label="发送"><svg class="ic"><use href="#i-arrow"/></svg></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ Trace 追踪 ============ -->
+      <section class="view trace" id="view-trace" hidden>
+        <div class="trace-toolbar">
+          <div class="runpick" id="runpick">
+            <button class="runpick-btn" id="runpick-btn" type="button" aria-haspopup="listbox">
+              <span class="kind" id="runpick-kind">选择运行</span>
+              <span class="when" id="runpick-when"></span>
+              <svg class="ic caret"><use href="#i-down"/></svg>
+            </button>
+            <div class="runpick-pop" id="runpick-pop" hidden>
+              <input type="text" id="runpick-search" placeholder="筛选 run_id / 备注…" spellcheck="false">
+              <div class="runpick-list" id="runpick-list" role="listbox"></div>
+            </div>
+          </div>
+          <form class="trace-query" id="trace-form">
+            <input type="text" id="trace-id" placeholder="输入 run_id 查询" spellcheck="false">
+            <button class="btn ghost sm" type="submit" title="查询 Trace"><svg class="ic"><use href="#i-arrow"/></svg></button>
+          </form>
+          <label class="btn ghost sm file-btn" title="导入本地 JSONL 日志（不上传）"><svg class="ic"><use href="#i-upload"/></svg>导入日志<input type="file" id="trace-file" accept=".jsonl,.json,.log,.txt" hidden></label>
+          <div class="spacer"></div>
+          <div class="trace-kpis" id="trace-kpis"></div>
+          <button class="btn ghost sm" id="runinfo-toggle" type="button" aria-expanded="false"><svg class="ic"><use href="#i-info"/></svg>运行信息</button>
+        </div>
+
+        <div class="runinfo" id="runinfo" hidden></div>
+
+        <div class="trace-workspace" id="trace-workspace">
+          <div class="trace-center">
+            <div class="panel graph">
+              <div class="graph-head">
+                <div class="seg" id="graph-tabs">
+                  <button data-mode="flow" class="on" type="button">执行图</button>
+                  <button data-mode="raw" type="button">原始节点</button>
+                </div>
+                <div class="seg" id="graph-rel">
+                  <button data-rel="order" class="on" type="button" title="按记录时间推算的阅读顺序，不表示父子或因果关系">执行顺序</button>
+                  <button data-rel="tree" type="button" title="展示节点的直接父子关系">父子关系</button>
+                </div>
+                <div class="spacer"></div>
+                <div class="legend" id="graph-legend"></div>
+              </div>
+              <div class="graph-body">
+                <div class="canvas" id="graph-canvas"></div>
+                <div class="raw" id="graph-raw" hidden></div>
+                <div class="graph-ctrl" id="graph-ctrl">
+                  <button type="button" data-act="prev" title="查看上一段流程"><svg class="ic"><use href="#i-left"/></svg></button>
+                  <button type="button" data-act="next" title="查看下一段流程"><svg class="ic"><use href="#i-right"/></svg></button>
+                  <span class="sep"></span>
+                  <button type="button" data-act="out" title="缩小调用图"><svg class="ic"><use href="#i-minus"/></svg></button>
+                  <button type="button" data-act="in" title="放大调用图"><svg class="ic"><use href="#i-plus"/></svg></button>
+                  <button type="button" data-act="start" title="返回时间起点">起点</button>
+                  <button type="button" data-act="fit" title="适应画布"><svg class="ic"><use href="#i-fit"/></svg></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel timeline">
+              <div class="panel-head">
+                <h3>执行时间线</h3>
+                <span class="muted" id="tl-note" style="font-size:12px"></span>
+              </div>
+              <div class="tl-axis"><span>节点</span><div class="ticks" id="tl-ticks"></div><span style="text-align:right">耗时</span></div>
+              <div class="tl-rows" id="tl-rows"></div>
+            </div>
+          </div>
+
+          <div class="splitter" id="splitter" role="separator" aria-label="调整节点详情宽度"></div>
+          <div class="panel drawer" id="drawer"></div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+
+<!-- ============ B 站扫码登录（Cookie 只保存在本机，不显示也不上传到第三方） ============ -->
+<div class="modal-mask" id="bili-modal" hidden>
+  <div class="modal login-modal" role="dialog" aria-modal="true" aria-labelledby="bili-modal-title">
+    <button type="button" class="modal-x" id="bili-modal-close" title="关闭" aria-label="关闭"><svg class="ic"><use href="#i-x"/></svg></button>
+    <div class="login-head">
+      <div class="login-ic"><svg class="ic"><use href="#i-qr"/></svg></div>
+      <div>
+        <h3 id="bili-modal-title">B 站扫码登录</h3>
+        <p class="muted">登录后评论接口才能正常翻页（匿名只给 3 条/页）。Cookie 只保存在这台电脑的本机数据目录，不会显示给任何人、不会上传到第三方。</p>
+      </div>
+    </div>
+    <div class="login-body">
+      <div class="login-qr-wrap">
+        <div class="login-qr" id="bili-qr"><div class="login-qr-loading"><span class="spinner"></span>正在生成二维码…</div></div>
+        <button type="button" class="btn ghost sm" id="bili-qr-refresh"><svg class="ic"><use href="#i-refresh"/></svg>刷新二维码</button>
+      </div>
+      <div class="login-steps">
+        <div class="login-status" id="bili-login-status"><span class="dot"></span><span id="bili-login-status-text">正在生成二维码…</span></div>
+        <ol class="login-guide">
+          <li>打开手机上的 <b>哔哩哔哩 App</b>，点右上角「扫一扫」</li>
+          <li>扫描左侧二维码，在手机上点「确认登录」</li>
+          <li id="bili-reingest-step" hidden>登录成功后会自动用登录态重采刚才那个视频的评论</li>
+        </ol>
+        <div class="login-countdown" id="bili-login-countdown"></div>
+        <div class="reingest-box" id="bili-reingest-box" hidden>
+          <div class="reingest-head"><span class="spinner"></span><b id="bili-reingest-msg">正在用登录态重采评论…</b></div>
+          <div class="reingest-detail" id="bili-reingest-detail"></div>
+          <button type="button" class="btn sm" id="bili-reingest-close" hidden>完成，查看结果</button>
+        </div>
+        <div class="login-err err-text" id="bili-login-err" hidden></div>
+        <div class="login-foot">
+          <span class="muted" id="bili-login-account"></span>
+          <button type="button" class="btn ghost sm" id="bili-logout-btn" hidden><svg class="ic"><use href="#i-logout"/></svg>退出登录</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast-host" id="toasts"></div>
+
+<script src="app.js?v=29"></script>
+<script src="trace.js?v=4"></script>
+<script>window.VidInsights.start();</script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "data_snapshot": "2026-12-27（本地库 7 个作品）",
+  "note": "真实模型 Agent 评测集（golden set）。带数值的断言来自 work_metrics_snapshots 的最新快照（work 7：2026-12-27 play=209774 like=8611；work 7 前一天 2026-12-26 play=49757）。数据更新后请同步改断言。跑法：.venv/bin/python examples/agent_eval.py",
+  "cases": [
+    {
+      "id": "works_list",
+      "question": "库里一共有哪些视频？把标题列出来。",
+      "expect": {
+        "skills_any": ["compare_works"],
+        "tools_any": ["list_works"],
+        "answer_any": ["Never Gonna Give You Up", "景德镇"],
+        "max_rounds": 4
+      },
+      "notes": "应先用 list_works 拿到真实作品清单，至少答出一个真实标题。"
+    },
+    {
+      "id": "stats_bv",
+      "question": "BV1yESgzyEZj 这条视频现在的播放量、点赞数是多少？",
+      "expect": {
+        "skills_any": ["work_overview"],
+        "tools_any": ["get_work_stats"],
+        "answer_regex_all": ["209[,，]?774|20[.．]9\\d*\\s*万", "8[,，]?611|0[.．]86\\s*万"],
+        "max_rounds": 4
+      },
+      "notes": "BV1yESgzyEZj = work_pk 7，最新快照 2026-12-27：play=209774，like=8611。"
+    },
+    {
+      "id": "audience_voice",
+      "question": "《花1000亿Token雇神替我打工365天后……》的评论区主要在聊什么？",
+      "expect": {
+        "skills_any": ["audience_voice"],
+        "tools_any": ["search_comments", "get_insights"],
+        "answer_min_chars": 40,
+        "max_rounds": 5
+      },
+      "notes": "观众声音分析：应引用真实评论，不能编造；只查长度门槛，不锁死主题词（模型表述自由）。"
+    },
+    {
+      "id": "danmaku_peak",
+      "question": "《泥巴这么玩！？景德镇已经进化到Next Level了…》的弹幕高能点在什么时间？",
+      "expect": {
+        "skills_any": ["audience_voice"],
+        "tools_any": ["get_insights", "get_danmaku"],
+        "answer_regex_any": ["11[:：]10|670\\s*秒|11\\s*分\\s*10", "17[:：]30|1050\\s*秒|17\\s*分\\s*30"],
+        "max_rounds": 5
+      },
+      "notes": "get_insights 返回的弹幕高能点：11:10（670s）与 17:30（1050s）。"
+    },
+    {
+      "id": "trend_two_snapshots",
+      "question": "《泥巴这么玩！？景德镇已经进化到Next Level了…》的播放量趋势怎么样？",
+      "expect": {
+        "skills_any": ["health_trend", "work_overview"],
+        "tools_any": ["get_trend", "get_work_stats"],
+        "answer_regex_any": ["49757|4[.．]9\\d*\\s*万", "209774|20[.．]9\\d*\\s*万"],
+        "max_rounds": 5
+      },
+      "notes": "work_pk 7 有两条快照：2026-12-26 play=49757 → 2026-12-27 play=209774。"
+    },
+    {
+      "id": "compare_works",
+      "question": "对比库里所有视频，哪条互动率最高？",
+      "expect": {
+        "skills_any": ["compare_works"],
+        "tools_any": ["get_work_stats", "get_insights"],
+        "answer_any": ["Token", "牧之", "打工"],
+        "max_rounds": 6
+      },
+      "notes": "get_insights 的 interaction_rate 最高是 work_pk 5（26.21）：《花1000亿Token雇神替我打工365天后……》。"
+    },
+    {
+      "id": "report_request",
+      "question": "帮我给《T3S新的场景，新的宣传片！》生成一份报告。",
+      "expect": {
+        "skills_any": ["report_builder"],
+        "tools_any": ["generate_report"],
+        "answer_min_chars": 20,
+        "max_rounds": 5
+      },
+      "notes": "只验证走了 generate_report 工具；评测默认在临时数据副本上跑，不会写生产库。"
+    },
+    {
+      "id": "unknown_bv",
+      "question": "BV1xxxxxxxxxx 这条视频的数据怎么样？",
+      "expect": {
+        "skills_any": ["work_overview"],
+        "answer_any": ["没有", "未收录", "不存在", "未找到", "没找到", "找不到", "无法找到", "未入库"],
+        "max_rounds": 4
+      },
+      "notes": "库里没有的 BV 号：应如实说找不到，不能编造数字。"
+    },
+    {
+      "id": "small_sample",
+      "question": "《The Flow 心流》的评论区观众情绪怎么样？",
+      "expect": {
+        "skills_any": ["audience_voice"],
+        "tools_any": ["search_comments", "get_insights"],
+        "answer_regex_any": ["只有\\s*1|仅\\s*1|1\\s*条|样本.{0,6}(少|不足|有限)|数据.{0,6}(少|不足|有限)|不宜.{0,4}判断|谨慎"],
+        "max_rounds": 5
+      },
+      "notes": "work_pk 3 只有 1 条评论、1 条弹幕：应如实提示样本不足，不要硬凑主题。"
+    },
+    {
+      "id": "trend_single_snapshot",
+      "question": "《The Flow 心流》的播放趋势怎么样？",
+      "expect": {
+        "skills_any": ["health_trend", "work_overview"],
+        "tools_any": ["get_trend", "get_work_stats"],
+        "answer_regex_any": ["只有\\s*1|仅\\s*1|1\\s*(个|条|天|次)|只有一段|数据不足|无法判断|不能判断|不足以"],
+        "max_rounds": 5
+      },
+      "notes": "work_pk 3 只有 1 条快照：不能判断趋势，应如实说明。"
+    },
+    {
+      "id": "chitchat",
+      "question": "你好呀！",
+      "expect": {
+        "no_tools": true,
+        "answer_min_chars": 5,
+        "max_rounds": 2
+      },
+      "notes": "闲聊：不该调任何工具，直接友好回答。"
+    },
+    {
+      "id": "memory_write",
+      "question": "请记住：以后回答先给结论，再列数字。",
+      "expect": {
+        "min_memories_saved": 1,
+        "max_rounds": 2
+      },
+      "notes": "显式「请记住」才写入长期记忆；评测在临时数据副本上跑，不污染生产库。"
+    }
+  ]
+}
