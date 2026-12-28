@@ -431,15 +431,18 @@ pre.json { margin: 0; padding: 12px; border-radius: var(--radius-sm); background
 .del-btn:hover { background: rgba(192, 57, 43, .08); }
 .del-btn:disabled { opacity: .4; cursor: wait; }
 /* 删除行内确认条 */
-.delete-confirm-row td { background: rgba(192, 57, 43, .05); cursor: default; }
-.del-confirm { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 0; }
-.del-confirm-text { flex: 1; min-width: 300px; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
-.del-confirm-text b { color: #c0392b; }
-.btn.danger { background: #c0392b; border-color: #c0392b; color: #fff; }
-.btn.danger:hover { background: #a53125; }
-/* 标题截断展开 */
-.title-clip { cursor: default; }
-.title-expand { font-size: 11.5px; margin-top: 3px; display: inline-block; }
+.pick-cell { white-space: nowrap; text-align: center; cursor: default; }
+.pick-cell input[type="checkbox"] { width: 15px; height: 15px; accent-color: var(--accent, #1f6b58); cursor: pointer; vertical-align: middle; }
+.idx-cell { color: var(--faint); font-size: 12px; white-space: nowrap; }
+/* 标题两行截断：溢出自动省略号（点击行进面板可看全文） */
+.title-clip2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.45; max-width: 460px; word-break: break-word; }
+.page-head-actions { display: flex; gap: 8px; align-items: center; }
+.del-confirm-modal { width: 460px; max-width: 90vw; }
+.del-confirm-body { padding: 14px 18px; font-size: 13px; color: var(--ink-2); line-height: 1.6; }
+.del-confirm-body ul { margin: 8px 0; padding-left: 20px; }
+.del-confirm-body li { margin: 2px 0; }
+.del-confirm-warn { margin: 8px 0 0; }
+.del-confirm-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 18px 16px; }
 /* 抖音 BGM 曲目条 */
 .dy-bgm { display: flex; align-items: center; gap: 7px; margin-top: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper-2); font-size: 12.5px; min-width: 0; }
 .dy-bgm .ic { width: 13px; height: 13px; flex: none; stroke: var(--accent); fill: none; stroke-width: 2; }
@@ -1249,3 +1252,6 @@ body.modal-open { overflow: hidden; }
 .chart-timeline svg { display: block; width: 100%; height: auto; }
 .kw-cloud { display: flex; flex-wrap: wrap; gap: 8px; }
 .kw-chip { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 99px; background: var(--accent-soft); color: var(--accent-ink); border: 1px solid var(--accent-line); font-size: 12.5px; font-weight: 500; }
+.btn.danger { background: #c0392b; border-color: #c0392b; color: #fff; }
+.btn.danger:hover { background: #a53125; }
+.del-confirm-modal .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }

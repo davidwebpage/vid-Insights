@@ -15,7 +15,7 @@
 <meta name="theme-color" content="#1f6b58">
 <meta name="application-name" content="Vid Insights">
 <meta name="apple-mobile-web-app-title" content="Vid Insights">
-<link rel="stylesheet" href="styles.css?v=33">
+<link rel="stylesheet" href="styles.css?v=34">
 <script>
   // 尽早套用主题，避免首屏闪烁
   try { document.documentElement.dataset.theme = localStorage.getItem("vp_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}
@@ -304,12 +304,19 @@
         <div class="page-head">
           <div>
             <h2 style="font-size:17px">洞察记录 · 每个视频一行（最新数据+最新报告）</h2>
-            <p class="muted" style="font-size:13px;margin-top:2px">按快照时间从新到旧排列；点击一行进入分析面板，播放与点赞取最近一次快照。</p>
+            <p class="muted" style="font-size:13px;margin-top:2px">按快照时间从新到旧排列；点击一行进入分析面板，勾选后可批量删除。</p>
           </div>
-          <button class="btn ghost sm" id="works-refresh" type="button"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button>
+          <div class="page-head-actions">
+            <button class="btn ghost sm" id="works-delete" type="button" disabled title="勾选至少一条记录后可用"><svg class="ic"><use href="#i-trash"/></svg>删除所选</button>
+            <button class="btn ghost sm" id="works-refresh" type="button"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button>
+          </div>
         </div>
         <div class="panel table-wrap"><table class="click" id="works-table">
-          <thead><tr><th>标题</th><th>UP主</th><th class="num">已采评论</th><th class="num">播放</th><th class="num">点赞</th><th class="num">快照时间 ↓</th><th style="width:210px">最新报告</th><th style="width:64px"></th></tr></thead>
+          <thead><tr>
+            <th style="width:36px"><input type="checkbox" id="works-pick-all" aria-label="全选"></th>
+            <th style="width:44px" class="num">#</th>
+            <th>标题</th><th>UP主</th><th class="num">已采评论</th><th class="num">播放</th><th class="num">点赞</th><th class="num">快照时间 ↓</th><th style="width:210px">最新报告</th>
+          </tr></thead>
           <tbody></tbody>
         </table></div>
       </section>
@@ -479,7 +486,7 @@
 
 <div class="toast-host" id="toasts"></div>
 
-<script src="app.js?v=42"></script>
+<script src="app.js?v=46"></script>
 <script src="trace.js?v=4"></script>
 <script>window.VidInsights.start();</script>
 </body>

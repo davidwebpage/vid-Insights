@@ -1404,7 +1404,7 @@
         tb.innerHTML = `<tr><td colspan="7"><p class="empty"><b>还没有采集记录</b>到分析面板输入一个链接或 BV 号开始。</p></td></tr>`;
         return;
       }
-      tb.innerHTML = works.map((w) => {
+      tb.innerHTML = works.map((w, idx) => {
         const rep = w.latest_report;
         const repCell = rep
           ? `<td class="rep-cell" data-pk="${w.work_pk}">
@@ -1414,28 +1414,28 @@
               <button class="row-btn" type="button" data-open="${w.work_pk}" title="进入分析面板查看该报告与数据">${icon("gauge")}分析面板</button>
             </td>`
           : `<td class="rep-cell" data-pk="${w.work_pk}"><span class="faint" style="font-size:12px">未生成</span></td>`;
-        // 标题超过 60 字截断，点击展开/收起完整标题
+        // 标题最多两行（CSS line-clamp），溢出自动省略；无展开按钮——点击行进面板后可看完整标题
         const fullTitle = String(w.title || "");
-        const clipped = fullTitle.length > 60;
-        const titleCell = `<td><b class="title-clip${clipped ? "" : " expanded"}" data-full="${esc(fullTitle)}">${esc(clipped ? fullTitle.slice(0, 60) + "…" : fullTitle)}</b><span class="sub mono">${esc(w.bvid)}</span>${clipped ? `<button class="link-btn title-expand" type="button" data-target="full">展开标题</button>` : ""}</td>`;
+        const titleCell = `<td><b class="title-clip2" title="${esc(fullTitle)}">${esc(fullTitle)}</b><span class="sub mono">${esc(w.bvid)}</span></td>`;
         return `<tr data-pk="${w.work_pk}">
+        <td class="pick-cell"><input type="checkbox" class="row-pick" data-pick="${w.work_pk}" aria-label="选择记录 ${idx + 1}"></td>
+        <td class="idx-cell num">${idx + 1}</td>
         ${titleCell}
         <td>${esc(w.author_name)}</td>
         <td class="num">${fmt(w.comment_count)}</td>
         <td class="num">${fmt(w.latest_play)}</td>
         <td class="num">${fmt(w.latest_like)}</td>
         <td class="num muted">${esc(w.latest_snap_time || "—")}</td>
-        ${repCell}<td class="del-cell"><button class="row-btn del-btn" type="button" data-del="${w.work_pk}" title="删除这条洞察记录（连同评论/弹幕/报告/Trace 一起删除）">${icon("trash")}删除</button></td></tr>`;
+        ${repCell}</tr>`;
       }).join("");
       tb.querySelectorAll("tr[data-pk]").forEach((tr) => {
         const pk = +tr.dataset.pk;
-        tr.querySelectorAll("td:not(.rep-cell):not(.del-cell)").forEach((td) => (td.onclick = (e) => {
-          // 标题展开按钮自己处理，不触发进面板
-          if (e.target.closest(".title-expand")) return;
+        tr.querySelectorAll("td:not(.rep-cell):not(.pick-cell)").forEach((td) => (td.onclick = (e) => {
+          if (e.target.closest(".row-pick")) return;
           selectWork(pk, { toDashboard: true });
         }));
         const repCell = tr.querySelector(".rep-cell");
-        if (repCell) {
+        if (repCell && repCell.querySelector(".rep-caret")) {
           repCell.querySelector(".rep-caret").onclick = (e) => { e.stopPropagation(); toggleReportRow(tr, pk); };
           repCell.querySelector("[data-open]").onclick = (e) => { e.stopPropagation(); selectWork(pk, { toDashboard: true }); };
           repCell.querySelector("[data-report]").onclick = async (e) => {
@@ -1449,20 +1449,11 @@
           // 点单元格其他空白区域展开详情
           repCell.onclick = (e) => { if (!e.target.closest("button, .rep-caret")) { e.stopPropagation(); toggleReportRow(tr, pk); } };
         }
-        const delBtn = tr.querySelector("[data-del]");
-        if (delBtn) delBtn.onclick = (e) => { e.stopPropagation(); confirmDeleteWork(tr, pk, delBtn); };
+        const pick = tr.querySelector(".row-pick");
+        if (pick) pick.onclick = (e) => { e.stopPropagation(); };
+        if (pick) pick.onchange = () => syncBulkDeleteState();
       });
-      // 标题「展开 / 收起」：完整标题存在 data-full 里
-      tb.querySelectorAll(".title-expand").forEach((btn) => (btn.onclick = (e) => {
-        e.stopPropagation();
-        const cell = btn.parentElement.querySelector(".title-clip");
-        if (!cell) return;
-        const expand = btn.dataset.target === "full";
-        cell.textContent = expand ? cell.dataset.full : String(cell.dataset.full || "").slice(0, 60) + "…";
-        cell.classList.toggle("expanded", expand);
-        btn.dataset.target = expand ? "clip" : "full";
-        btn.textContent = expand ? "收起标题" : "展开标题";
-      }));
+      updateBulkDeleteButton();
     } catch (e) {
       tb.innerHTML = `<tr><td colspan="7"><p class="empty err-text">${esc(String(e.message || e))}</p></td></tr>`;
     }
@@ -1491,41 +1482,88 @@
     tr.after(row);
   }
   $("works-refresh").onclick = loadWorksTable;
+  // 全选框：勾/取消所有行选框
+  $("works-pick-all").onclick = (e) => {
+    e.stopPropagation();
+  };
+  $("works-pick-all").onchange = () => {
+    const on = $("works-pick-all").checked;
+    document.querySelectorAll("#works-table .row-pick").forEach((b) => (b.checked = on));
+    syncBulkDeleteState();
+  };
 
-  // 删除洞察记录：页面内确认条（浏览器原生 confirm 常被弹窗拦截静默丢弃）→ 调 DELETE → 刷新列表；
-  // 当前面板正好开着该作品时一并退出到首页
-  function confirmDeleteWork(tr, pk, delBtn) {
-    const w = (state.works || []).find((x) => x.work_pk === pk);
-    const title = (w && w.title) || `作品 ${pk}`;
-    const rep = w && w.latest_report;
-    const detail = rep ? "该作品的分析报告与 Trace 也会一并删除。" : "该作品的评论/弹幕/快照数据会一并删除。";
-    // 行内确认条：替换报告单元格为「确认删除？」，避免被原生弹窗拦截
-    const bar = document.createElement("tr");
-    bar.className = "delete-confirm-row";
-    bar.innerHTML = `<td colspan="8"><div class="del-confirm">
-      <span class="del-confirm-text">确认删除「${esc(title.slice(0, 44))}${title.length > 44 ? "…" : ""}」？${esc(detail)}<b>此操作不可撤销。</b></span>
-      <button class="btn sm danger del-yes" type="button">确认删除</button>
-      <button class="btn sm ghost del-no" type="button">取消</button>
-    </div></td>`;
-    tr.after(bar);
-    delBtn.disabled = true;
-    bar.querySelector(".del-no").onclick = () => { bar.remove(); delBtn.disabled = false; };
-    bar.querySelector(".del-yes").onclick = async () => {
-      bar.remove();
-      try {
-        await api(`/api/works/${pk}`, { method: "DELETE" });
-        toast(`已删除「${title.slice(0, 24)}${title.length > 24 ? "…" : ""}」`);
-        if (state.work_pk === pk) {
-          state.work_pk = null;
-          state.detail = null;
-          location.hash = "#/dashboard";
-          refreshDashboard();
+  // 批量删除：勾选 ≥1 条后「删除所选」亮起；确认用页面内弹层（原生 confirm 常被浏览器拦截）
+  function checkedPks() {
+    return Array.from(document.querySelectorAll("#works-table .row-pick:checked")).map((c) => +c.dataset.pick);
+  }
+  function syncBulkDeleteState() {
+    const btn = $("works-delete");
+    if (!btn) return;
+    const n = checkedPks().length;
+    btn.disabled = n === 0;
+    btn.innerHTML = n ? `${icon("trash")}删除所选（${n}）` : `${icon("trash")}删除所选`;
+    // 全选框联动
+    const all = $("works-pick-all");
+    const boxes = Array.from(document.querySelectorAll("#works-table .row-pick"));
+    if (all) {
+      all.checked = boxes.length > 0 && boxes.every((b) => b.checked);
+      all.indeterminate = boxes.some((b) => b.checked) && !all.checked;
+    }
+  }
+  function updateBulkDeleteButton() {
+    syncBulkDeleteState();
+    const btn = $("works-delete");
+    if (!btn) return;
+    btn.onclick = async () => {
+      const pks = checkedPks();
+      if (!pks.length) return;
+      const names = pks.map((pk) => (state.works || []).find((w) => w.work_pk === pk)).filter(Boolean).map((w) => `「${(w.title || "").slice(0, 20)}${(w.title || "").length > 20 ? "…" : ""}」`);
+      openDelConfirm(pks, names);
+    };
+  }
+  function openDelConfirm(pks, names) {
+    const old = $("del-confirm-mask");
+    if (old) old.remove();
+    const mask = document.createElement("div");
+    mask.id = "del-confirm-mask";
+    mask.className = "modal-mask";
+    mask.innerHTML = `<div class="modal del-confirm-modal">
+      <div class="modal-head"><b>删除 ${pks.length} 条洞察记录</b><button type="button" class="modal-x" id="del-cx">${icon("x")}</button></div>
+      <div class="del-confirm-body">
+        <p>将永久删除以下记录及其全部数据（评论 / 弹幕 / 快照 / 报告 / Trace）：</p>
+        <ul>${names.slice(0, 5).map((n) => `<li>${n}</li>`).join("")}${names.length > 5 ? `<li class="muted">…等共 ${names.length} 条</li>` : ""}</ul>
+        <p class="del-confirm-warn"><b>此操作不可撤销。</b></p>
+      </div>
+      <div class="del-confirm-foot">
+        <button class="btn ghost sm" id="del-cancel" type="button">取消</button>
+        <button class="btn danger sm" id="del-go" type="button">${icon("trash")}确认删除</button>
+      </div>
+    </div>`;
+    document.body.appendChild(mask);
+    const close = () => mask.remove();
+    $("del-cx").onclick = close;
+    $("del-cancel").onclick = close;
+    mask.onclick = (e) => { if (e.target === mask) close(); };
+    $("del-go").onclick = async () => {
+      close();
+      let ok = 0, fail = 0;
+      for (const pk of pks) {
+        try {
+          await api(`/api/works/${pk}`, { method: "DELETE" });
+          ok++;
+          if (state.work_pk === pk) {
+            state.work_pk = null;
+            state.detail = null;
+            location.hash = "#/dashboard";
+            refreshDashboard();
+          }
+        } catch (e) {
+          fail++;
+          toast(`删除 pk=${pk} 失败：${String(e.message || e).slice(0, 80)}`, true);
         }
-        loadWorksTable();
-      } catch (e) {
-        toast(`删除失败：${String(e.message || e)}`, true);
-        delBtn.disabled = false;
       }
+      if (ok) toast(`已删除 ${ok} 条记录${fail ? `，${fail} 条失败` : ""}`);
+      loadWorksTable();
     };
   }
 

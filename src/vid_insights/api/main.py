@@ -788,8 +788,9 @@ def delete_work(work_pk: int):
         title = work.title
         work_id = work.work_id
         # Trace / 报告文件：报告 run_id 直接来自本作品的报告记录；ingest run_id 来自覆盖率记录
-        cov_run_ids = [r.run_id for r in session.execute(select(IngestCoverage).where(IngestCoverage.work_fk == work_pk))]
-        report_ids = [r.run_id for r in session.execute(select(AnalysisReport).where(AnalysisReport.work_fk == work_pk)) if r.run_id]
+        # （必须 .scalars()——漏了会拿到 ORM 元组，r.run_id 直接 AttributeError → 500）
+        cov_run_ids = [r.run_id for r in session.execute(select(IngestCoverage).where(IngestCoverage.work_fk == work_pk)).scalars().all()]
+        report_ids = [r.run_id for r in session.execute(select(AnalysisReport).where(AnalysisReport.work_fk == work_pk)).scalars().all() if r.run_id]
         # 级联清库（SQLite 无 FK 级联，逐表删）
         session.query(WorkMetricsSnapshot).filter(WorkMetricsSnapshot.work_fk == work_pk).delete()
         session.query(CommentM).filter(CommentM.work_fk == work_pk).delete()
