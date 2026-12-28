@@ -9,3 +9,5 @@ __pycache__/
 var/
 .DS_Store
 .DS_Store
+var/douyin-auth/
+*.pyc
