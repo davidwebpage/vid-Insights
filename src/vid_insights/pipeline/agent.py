@@ -690,12 +690,13 @@ def build_history_context(history: list[dict] | None, budget_chars: int = HISTOR
             folded.append(digest(q, a))
         if sum(len(x) for x in folded) > digest_budget:
             # 摘要太长：把已折叠的旧来回再压成一行（只保留提问），把预算留给最近的原文
-            folded = [f"- 问过：{re.sub(r'\s+', ' ', q).strip()[:60]}" for q, _ in turns[: len(folded)]]
+            ws = re.compile(r"\s+")
+            folded = [f"- 问过：{ws.sub(' ', q).strip()[:60]}" for q, _ in turns[: len(folded)]]
             # 压缩摘要后若仍超预算，继续折叠更多较早的来回（同样只留一行提问）
             while len(kept) > 1 and raw_len + sum(len(x) for x in folded) + 60 > budget_chars:
                 q, a = kept.pop(0)
                 raw_len -= len(clip(q)) + len(clip(a))
-                folded.append(f"- 问过：{re.sub(r'\s+', ' ', q).strip()[:60]}")
+                folded.append(f"- 问过：{ws.sub(' ', q).strip()[:60]}")
 
     msgs: list[dict] = []
     if folded:
