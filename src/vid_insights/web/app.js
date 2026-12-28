@@ -52,7 +52,8 @@
       const body = await r.text().catch(() => "");
       let msg = body;
       try { msg = JSON.parse(body).detail || body; } catch (e) {}
-      throw new Error(`HTTP ${r.status}：${String(msg).slice(0, 300) || r.statusText}`);
+      const friendly = r.status === 400 && msg; // 400 校验类错误：detail 本身就是给人看的提示，不加状态前缀
+      throw new Error(friendly ? String(msg).slice(0, 300) : `HTTP ${r.status}：${String(msg).slice(0, 300) || r.statusText}`);
     }
     return r.json();
   }

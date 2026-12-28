@@ -143,16 +143,39 @@ def ready():
 def ingest(req: IngestRequest):
     """自动分流：抖音口令/链接走抖音分享页链路，BV 号走 B 站链路。"""
     text = (req.bvid or "").strip()
+    from ..adapters.base import NOT_FOUND, AdapterError
     from ..adapters.bilibili import extract_bvid as _extract_bvid
     from ..adapters.douyin_share import extract_douyin_target
 
     is_douyin = bool(
         re.search(r"douyin\.com|v\.douyin\.com|iesdouyin\.com", text, re.I)
         or re.search(r"\b\d{18,19}\b", text)  # 18-19 位纯数字：抖音作品 ID（B 站 BV 是 BV+10 位字母数字）
+        or re.search(r"[0-9A-Za-z]{2,8}[:：]/", text)  # 抖音口令码（如 6.17 IvS:/ ——App 复制的另一种形态）
     )
     if is_douyin and not _looks_like_bvid(text, _extract_bvid):
-        return ingest_douyin(text)
-    bvid = _extract_bvid(text)
+        try:
+            return ingest_douyin(text)
+        except AdapterError as exc:
+            if exc.code == NOT_FOUND:
+                # 口令里没有可解析的链接/ID（复制时截断）：给可操作的提示而不是 500
+                raise HTTPException(
+                    400,
+                    "抖音口令里没有找到链接或作品 ID——请确认复制的是完整分享文本（应包含 https://v.douyin.com/xxx 或一串 18-19 位数字），"
+                    "或直接在抖音 App 里点「复制链接」后重新粘贴。",
+                )
+            raise
+    try:
+        bvid = _extract_bvid(text)
+    except AdapterError:
+        # 两边都解析不了：大概率是复制时截断的口令。给可操作的提示而不是 500
+        has_douyin_code = bool(re.search(r"[0-9A-Za-z]{2,8}[:：]/", text))
+        hint = (
+            "抖音口令里没有找到链接或作品 ID——请确认复制的是完整分享文本（应包含 https://v.douyin.com/xxx 或一串 18-19 位数字），"
+            "或直接在抖音 App 里点「复制链接」后重新粘贴。"
+            if has_douyin_code
+            else "未识别到 B 站 BV 号或抖音链接/作品 ID——请粘贴完整链接（B 站 BV 号 / 抖音分享口令）"
+        )
+        raise HTTPException(400, hint)
     return ingest_bilibili(
         bvid,
         max_comments=req.max_comments,
