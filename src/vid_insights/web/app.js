@@ -317,6 +317,8 @@
     const box = $("player-box");
     const L = d.latest || {};
     const imgs = (d.images || []).map(https).filter(Boolean);
+    const bgm = d.music_info;
+    const bgmBar = bgm ? `<div class="dy-bgm" title="背景音乐：${esc(bgm.title)} · ${esc(bgm.author)}"><svg class="ic"><use href="#i-play"/></svg><span class="dy-bgm-title">${esc(bgm.title)}</span><span class="dy-bgm-author muted">${esc(bgm.author)}${bgm.duration_s ? ` · ${mmss(bgm.duration_s)}` : ""}</span></div>` : "";
     if (imgs.length) {
       const stats = `<span class="poster-stats"><span title="点赞 ${fmt(L.like)}">${icon("play-count", "stat-ic")}${compact(L.like)}</span><span title="评论 ${fmt(L.reply)}">${icon("danmaku-count", "stat-ic")}${compact(L.reply)}</span><span>${imgs.length} 张</span></span>`;
       const draw = (i) => {
@@ -327,6 +329,7 @@
             ${stats}
           </div>
           <a class="poster-title" href="${esc(douyinUrl(d))}" target="_blank" rel="noopener" title="在抖音打开（图集不支持内嵌播放）">${esc(d.title)} ${icon("ext")}</a>
+          ${bgmBar}
         </div>`;
         const prev = box.querySelector(".dprev"), next = box.querySelector(".dnext");
         if (prev) prev.onclick = () => draw(i - 1);
@@ -351,6 +354,7 @@
       ${stats}
       </button>
       <button type="button" class="poster-title" id="player-poster-title" title="${esc(d.title)}">${esc(d.title)}</button>
+      ${bgmBar}
     </div>`;
     const img = $("player-poster").querySelector("img");
     const fit = () => { if (img.naturalWidth) box.style.setProperty("--player-ratio", `${img.naturalWidth} / ${img.naturalHeight}`); };
@@ -513,6 +517,7 @@
       $("dash-data").hidden = false;
       renderPlayerPoster(d);
       renderVideoData(d);
+      renderDouyinLogin(d);
       renderAuthor(d);
       renderTags(d);
       renderSummary(d);
@@ -1024,6 +1029,20 @@
     $("launch-login-btn").innerHTML = logged ? `${icon("check")}已登录，重新采集即可拉满评论` : `${icon("login")}扫码登录 B 站，采集更完整`;
     $("launch-login-btn").dataset.mode = logged ? "logged" : "login";
   }
+
+  /* ---------- 抖音登录状态按钮：与 B 站按钮并列，点开说明卡 ---------- */
+  function renderDouyinLogin(d) {
+    const isDouyin = d && d.platform === "douyin";
+    const btn = $("dy-login-open");
+    btn.hidden = false;
+    $("dy-login-open-text").textContent = isDouyin ? "抖音：公开链路（无需登录）" : "抖音登录状态";
+    btn.onclick = () => {
+      const msg = isDouyin
+        ? `当前作品走抖音公开分享页链路，无需登录即可采集元信息与互动计数。\n\n评论内容与弹幕：抖音公开页面不提供，需登录态的 web 接口——目前官方授权工具（douyin-open-cli）设备注册持续故障，恢复后会在采集时自动提示登录。`
+        : `抖音采集走公开分享页链路，无需登录。\n\n评论内容与弹幕需要登录态的 web 接口，目前官方授权工具（douyin-open-cli）设备注册持续故障，恢复后这里会变成扫码登录入口。`;
+      window.alert(`抖音登录说明\n\n${msg}`);
+    };
+  }
   async function refreshBiliLogin() {
     try { state.biliLogin = await api("/api/bili/login/status"); } catch (e) { state.biliLogin = { logged_in: false }; }
     renderCoverage();
@@ -1502,7 +1521,13 @@
     tb.innerHTML = `<tr><td colspan="5"><p class="empty">加载中…</p></td></tr>`;
     try {
       const rows = await api(`/api/works/${pk}/comments?limit=${+$("climit").value || 100}&min_like=${+$("minlike").value || 0}`);
-      if (!rows.length) return void (tb.innerHTML = `<tr><td colspan="5"><p class="empty">没有符合条件的评论</p></td></tr>`);
+      if (!rows.length) {
+        const isDouyin = state.detail && state.detail.platform === "douyin";
+        const note = isDouyin
+          ? `<p class="empty"><b>抖音作品无评论数据</b>公开分享页不返回评论内容（平台计数 ${fmt(state.detail.latest ? state.detail.latest.reply : 0)} 条可得，内容不可得）；需登录态的 web 接口，等官方授权工具恢复后可采。播放/点赞等互动计数不受影响。</p>`
+          : `<p class="empty">没有符合条件的评论</p>`;
+        return void (tb.innerHTML = `<tr><td colspan="5">${note}</td></tr>`);
+      }
       tb.innerHTML = rows.map((c) => `<tr class="${c.is_reply ? "row-reply" : "row-top"}">
         <td>${c.is_reply ? '<span class="pill skipped">楼中楼</span>' : '<span class="pill ok type-top">主评论</span>'}</td>
         <td>${esc(c.author_name)}</td>
@@ -1526,11 +1551,11 @@
       $("danmaku-dist").innerHTML = rows.length
         ? `<div class="cols">${rows.map(([b, c]) => `<div class="col ${c === max ? "peak" : ""}" title="${Math.floor((b * 30) / 60)}:${String((b * 30) % 60).padStart(2, "0")} · ${c} 条"><i style="height:${Math.max(2, (c / max) * 86)}%"></i>${c === max ? `<b>${c}</b>` : ""}</div>`).join("")}</div>
            <div class="cols-axis"><span>${rows.length ? Math.floor((rows[0][0] * 30) / 60) + ":" + String((rows[0][0] * 30) % 60).padStart(2, "0") : ""}</span><span>每 30 秒一格 · 共 ${d.length} 条</span><span>${rows.length ? Math.floor((rows[rows.length - 1][0] * 30) / 60) + ":" + String((rows[rows.length - 1][0] * 30) % 60).padStart(2, "0") : ""}</span></div>`
-        : `<p class="empty">没有弹幕数据</p>`;
+        : `<p class="empty">${state.detail && state.detail.platform === "douyin" ? "抖音没有弹幕体系，该平台不适用此维度" : "没有弹幕数据"}</p>`;
       const tb = $("danmaku-table").querySelector("tbody");
       tb.innerHTML = d.length
         ? d.map((x) => `<tr><td class="mono muted">${esc(x.time)}</td><td>${esc(x.content.slice(0, 120))}</td></tr>`).join("")
-        : `<tr><td colspan="2"><p class="empty">没有弹幕数据</p></td></tr>`;
+        : `<tr><td colspan="2"><p class="empty">${state.detail && state.detail.platform === "douyin" ? "抖音没有弹幕体系，该平台不适用此维度" : "没有弹幕数据"}</p></td></tr>`;
     } catch (e) {
       $("danmaku-dist").innerHTML = `<p class="empty err-text">${esc(String(e.message || e))}</p>`;
     }

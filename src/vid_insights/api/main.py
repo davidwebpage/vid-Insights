@@ -518,6 +518,7 @@ def work_detail(work_pk: int):
             "video_play_url": raw.get("video_play_url") or "",
             "images": raw.get("images") or [],
             "aweme_type": raw.get("aweme_type"),
+            "music_info": raw.get("music_info"),
             "tname": raw.get("tname_v2") or raw.get("tname") or "",
             "copyright": int(raw.get("copyright") or 0),
             "dimension": f"{dimension.get('width', 0)}×{dimension.get('height', 0)}" if dimension else "",

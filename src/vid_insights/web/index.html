@@ -15,7 +15,7 @@
 <meta name="theme-color" content="#1f6b58">
 <meta name="application-name" content="Vid Insights">
 <meta name="apple-mobile-web-app-title" content="Vid Insights">
-<link rel="stylesheet" href="styles.css?v=31">
+<link rel="stylesheet" href="styles.css?v=32">
 <script>
   // 尽早套用主题，避免首屏闪烁
   try { document.documentElement.dataset.theme = localStorage.getItem("vp_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}
@@ -157,6 +157,7 @@
         <div class="dash-result" id="dash-result" hidden>
           <div class="dash-result-head">
             <button class="btn ghost sm" id="bili-login-open" type="button" title="B 站登录状态与扫码登录"><svg class="ic"><use href="#i-login"/></svg><span id="bili-login-open-text">扫码登录 B 站</span></button>
+            <button class="btn ghost sm" id="dy-login-open" type="button" title="抖音登录状态与说明"><svg class="ic"><use href="#i-login"/></svg><span id="dy-login-open-text">抖音登录状态</span></button>
           </div>
           <div class="alert warn coverage-banner" id="coverage-banner" hidden>
             <svg class="ic"><use href="#i-alert"/></svg>
@@ -478,7 +479,7 @@
 
 <div class="toast-host" id="toasts"></div>
 
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 <script src="trace.js?v=4"></script>
 <script>window.VidInsights.start();</script>
 </body>

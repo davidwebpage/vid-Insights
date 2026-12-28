@@ -205,6 +205,9 @@ class DouyinShareAdapter:
         if pa_uri and "://" not in pa_uri:
             video_play_url = f"https://aweme.snssdk.com/aweme/v1/play/?video_id={pa_uri}&ratio=720p&line=0"
         images = [((im.get("url_list") or [""])[0]) for im in (item.get("images") or []) if im.get("url_list")]
+        # BGM 元数据（公开链路只有曲名/作者，无音频流；前端展示曲目条）
+        music = item.get("music") or {}
+        music_info = {"title": music.get("title") or "", "author": music.get("author") or "", "duration_s": int(music.get("duration") or 0)} if music.get("title") else None
         return {
             "platform": "douyin",
             "work_id": aweme_id,
@@ -227,7 +230,7 @@ class DouyinShareAdapter:
             "images": images[:10],
             "aweme_type": item.get("aweme_type"),
             # media 字段同时注入 raw：API 层从 work.raw 透出，前端据此渲染抖音预览
-            "raw": {**item, "cover_url": cover_urls[0] if cover_urls else "", "video_play_url": video_play_url, "images": images[:10], "aweme_type": item.get("aweme_type")},
+            "raw": {**item, "cover_url": cover_urls[0] if cover_urls else "", "video_play_url": video_play_url, "images": images[:10], "aweme_type": item.get("aweme_type"), "music_info": music_info},
         }
 
     def close(self) -> None:
