@@ -314,6 +314,16 @@ def compute_insights(work: dict, comments: list[dict], danmaku: list[dict], snap
             loc_counter[loc] += 1
     hashes = [d.get("sender_hash") or "" for d in danmaku if d.get("sender_hash")]
     unique_senders = len(set(hashes))
+    # 评论侧独立观众：优先 mid（平台用户 ID，最准），缺 raw 时退回昵称
+    comment_mids = set()
+    comment_names = set()
+    for c in comments:
+        mid = (c.get("raw") or {}).get("mid_str") or (c.get("raw") or {}).get("mid")
+        if mid:
+            comment_mids.add(str(mid))
+        if (c.get("author_name") or "").strip():
+            comment_names.add(c["author_name"].strip())
+    unique_commenters = len(comment_mids) if comment_mids else len(comment_names)
     locations_list = [{"name": k, "count": v} for k, v in loc_counter.most_common(6)]
     # 粉丝牌浓度：佩戴观众里多少戴的是本 UP 的牌子（真实粉丝），多少戴的是别家 UP 的（路人/跨圈观众）
     medal_seen = 0
@@ -343,8 +353,13 @@ def compute_insights(work: dict, comments: list[dict], danmaku: list[dict], snap
         "locations": locations_list,
         "locations_available": bool(locations_list),
         "unique_senders": unique_senders,
+        "unique_commenters": unique_commenters,
+        "commenter_note": (
+            f"评论 {total_c} 条来自 {unique_commenters} 位独立观众（人均 {round(total_c / unique_commenters, 1) if unique_commenters else 0} 条）"
+            if unique_commenters else ""
+        ),
         "sender_repeat_rate": round((1 - unique_senders / len(hashes)) * 100, 1) if hashes else None,
-        "sender_note": f"弹幕 {len(hashes)} 条来自 {unique_senders} 个独立发送者（人均 {round(len(hashes) / unique_senders, 1) if unique_senders else 0} 条）",
+        "sender_note": f"弹幕 {len(hashes)} 条来自 {unique_senders} 个独立发送者（人均 {round(len(hashes) / unique_senders, 1) if unique_senders else 0} 条）· 仅统计弹幕，评论独立观众见「评论独立观众」",
         "sex_dist": [{"name": k, "count": v} for k, v in sex_counter.most_common()],
         "sex_known": sum(sex_counter.values()),
         "vip_count": vip_count,

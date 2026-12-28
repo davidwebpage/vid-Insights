@@ -1487,8 +1487,9 @@
       const pct = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : null);
       // ① 构成概览 KPI（当前视频自己的观众数据）
       const kpis = [
-        a.unique_senders ? { k: "独立发送者", v: fmt(a.unique_senders), s: esc(a.sender_note || "") } : null,
-        a.sender_repeat_rate != null ? { k: "弹幕重复率", v: a.sender_repeat_rate + "%", s: "同一观众发多条弹幕的占比，越高说明回头互动越多" } : null,
+        a.unique_commenters ? { k: "评论独立观众", v: fmt(a.unique_commenters), s: esc(a.commenter_note || "") } : null,
+        a.unique_senders ? { k: "弹幕独立发送者", v: fmt(a.unique_senders), s: esc(a.sender_note || "") } : null,
+        a.sender_repeat_rate != null ? { k: "弹幕重复率", v: a.sender_repeat_rate + "%", s: "同一观众发多条弹幕的占比，越高说明回头互动越多（仅弹幕侧）" } : null,
         a.vip_count ? { k: "大会员", v: a.vip_count + " 人", s: `占已知资料观众 ${a.vip_ratio}%` } : null,
         a.sex_known ? { k: "性别已知", v: fmt(a.sex_known) + " 人", s: "未填性别的观众不计入性别分布" } : null,
         totalLv ? { k: "等级已知", v: fmt(totalLv) + " 人", s: "等级来自评论者资料，未登录或隐藏者不计入" } : null,
