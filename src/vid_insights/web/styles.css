@@ -1258,3 +1258,6 @@ body.modal-open { overflow: hidden; }
 
 .dy-login-modal { width: 340px; max-width: 92vw; text-align: center; }
 .dy-login-body { padding: 6px 0 8px; }
+.dy-login-tabs { display: flex; gap: 4px; margin: 4px 0 10px; border-bottom: 1px solid var(--line); }
+.dy-tab { flex: 1; padding: 8px 0; border: 0; background: transparent; border-bottom: 2px solid transparent; font: 500 13px var(--font-ui); color: var(--muted); cursor: pointer; }
+.dy-tab.on { color: var(--accent-ink); border-bottom-color: var(--accent); }

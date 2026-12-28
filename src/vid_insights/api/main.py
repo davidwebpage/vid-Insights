@@ -309,6 +309,33 @@ def bili_login_status():
     return _login_state()
 
 
+@app.post("/api/douyin/login/cookie")
+def douyin_login_cookie(req: dict):
+    """手动 Cookie 注入：用户在自己浏览器登录抖音 → F12 Console 执行 copy(document.cookie) →
+    粘贴到弹窗。转换为 storage_state 格式保存，与扫码登录等价。"""
+    from ..adapters.douyin_login import _LOGIN_COOKIE_NAMES
+
+    raw = (req.get("cookie") or "").strip()
+    if not raw:
+        raise HTTPException(400, "Cookie 内容为空")
+    cookies = []
+    for kv in raw.split(";"):
+        kv = kv.strip()
+        if not kv or "=" not in kv:
+            continue
+        name, _, value = kv.partition("=")
+        cookies.append({"name": name.strip(), "value": value.strip(), "domain": ".douyin.com", "path": "/"})
+    if not cookies:
+        raise HTTPException(400, "Cookie 格式无法解析（应为 name=value; name=value 形式）")
+    names = {c["name"] for c in cookies}
+    has_login = bool(_LOGIN_COOKIE_NAMES & names)
+    state = {"cookies": cookies, "origins": []}
+    f = settings.data_dir / "douyin_state.json"
+    f.write_text(json.dumps(state, ensure_ascii=False))
+    return {"saved": True, "cookie_count": len(cookies), "logged_in": has_login,
+            "hint": None if has_login else "Cookie 里没有登录态字段（sessionid 等）——请确认是在已登录的抖音页复制的"}
+
+
 @app.post("/api/douyin/login/begin")
 def douyin_login_begin():
     """抖音扫码登录：启动无头浏览器展示二维码（截图），返回状态与二维码路径。"""

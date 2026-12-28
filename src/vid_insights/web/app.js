@@ -1066,16 +1066,48 @@
     mask.id = "dy-login-modal";
     mask.className = "modal-mask";
     mask.innerHTML = `<div class="modal dy-login-modal">
-      <div class="modal-head"><b>扫码登录抖音</b><button type="button" class="modal-x" id="dy-cx">${icon("x")}</button></div>
-      <div class="dy-login-body">
+      <div class="modal-head"><b>登录抖音</b><button type="button" class="modal-x" id="dy-cx">${icon("x")}</button></div>
+      <div class="dy-login-tabs">
+        <button type="button" class="dy-tab on" data-tab="qr">扫码登录</button>
+        <button type="button" class="dy-tab" data-tab="cookie">Cookie 粘贴</button>
+      </div>
+      <div class="dy-login-body" id="dy-body-qr">
         <img id="dy-qr-img" src="" alt="二维码加载中" style="width:210px;height:210px;background:var(--paper-2);border-radius:10px">
         <p class="muted" style="font-size:12.5px;margin:12px 0 0" id="dy-login-tip">二维码生成中…</p>
         <p class="muted" style="font-size:12px;margin:6px 0 0">打开抖音 App「扫一扫」；登录态仅保存在本机，用于采集评论。</p>
+      </div>
+      <div class="dy-login-body" id="dy-body-cookie" hidden>
+        <p class="muted" style="font-size:12.5px;margin:4px 0 10px;line-height:1.6">① Chrome 打开 douyin.com 并登录 → ② 按 F12 打开控制台 → ③ 输入 <code>copy(document.cookie)</code> 回车 → ④ 在此粘贴：</p>
+        <textarea id="dy-cookie-input" rows="5" placeholder="name=value; name=value; ..." style="width:100%;font-size:11.5px"></textarea>
+        <button class="btn sm" id="dy-cookie-save" type="button" style="margin-top:8px">保存并登录</button>
+        <p class="muted" id="dy-cookie-tip" style="font-size:12px;margin:8px 0 0"></p>
       </div>
     </div>`;
     document.body.appendChild(mask);
     const close = () => { mask.remove(); if (dyQrTimer) { clearInterval(dyQrTimer); dyQrTimer = null; } };
     $("dy-cx").onclick = close;
+    mask.querySelectorAll(".dy-tab").forEach((tab) => (tab.onclick = () => {
+      mask.querySelectorAll(".dy-tab").forEach((t) => t.classList.toggle("on", t === tab));
+      $("dy-body-qr").hidden = tab.dataset.tab !== "qr";
+      $("dy-body-cookie").hidden = tab.dataset.tab !== "cookie";
+    }));
+    $("dy-cookie-save").onclick = async () => {
+      const tip = $("dy-cookie-tip");
+      tip.textContent = "保存中…";
+      try {
+        const r = await api("/api/douyin/login/cookie", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cookie: $("dy-cookie-input").value }) });
+        if (r.logged_in) {
+          tip.innerHTML = `<b style="color:var(--accent-ink)">登录态已保存 ✓</b> 重新采集当前作品即可拉取更多评论`;
+          $("dy-login-open-text").textContent = "抖音已登录";
+          setTimeout(close, 1600);
+          if (state.work_pk && state.detail && state.detail.platform === "douyin") loadComments();
+        } else {
+          tip.textContent = r.hint || "已保存，但未见登录态字段";
+        }
+      } catch (e) {
+        tip.textContent = String(e.message || e).slice(0, 120);
+      }
+    };
     mask.onclick = (e) => { if (e.target === mask) close(); };
     const poll = async () => {
       try {

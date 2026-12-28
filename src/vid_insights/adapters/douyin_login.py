@@ -49,54 +49,61 @@ class DouyinLoginSession:
             if exe is None:
                 self.status, self.error = "failed", "未找到 Playwright Chromium"
                 return
-            with sync_playwright() as p:
-                browser = p.chromium.launch(headless=True, executable_path=exe)
-                ctx = browser.new_context(user_agent=_UA, viewport={"width": 1000, "height": 800})
-                page = ctx.new_page()
-                # 登录独立页会重定向坏掉；正确路径：主页 → 点顶栏「登录」→ 弹二维码面板
-                page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=45000)
-                page.wait_for_timeout(7000)
-                try:
-                    page.locator("text='登录'").first.click(timeout=6000)
-                except Exception:
-                    # 元素可能在视口外（顶栏折叠）：JS 强制点击
-                    page.evaluate(
-                        "() => { const els = Array.from(document.querySelectorAll('div, p, a, button, span'));"
-                        " const el = els.find(e => e.textContent.trim() === '登录' && e.offsetParent);"
-                        " if (el) el.click(); else throw new Error('找不到登录按钮'); }"
-                    )
-                page.wait_for_timeout(5000)
-                # 二维码是 canvas 渲染（img 选择器拿不到），截「扫码登录」标题下方 210×210 区域
-                panel = page.locator("text='扫码登录'").first
-                bbox = panel.bounding_box()
-                if not bbox:
-                    self.status, self.error = "failed", "登录二维码面板未出现"
-                    browser.close()
-                    return
-                self.qr_path = self.data_dir / f"dy_qr_{self.session_id}.png"
-                page.screenshot(
-                    path=str(self.qr_path),
-                    clip={"x": bbox["x"] - 90, "y": bbox["y"] + 25, "width": 210, "height": 210},
+            self._sync_pw = sync_playwright()
+            self._pw_mgr = self._sync_pw.start()
+            browser = self._pw_mgr.chromium.launch(headless=True, executable_path=exe)
+            self._ctx = browser.new_context(user_agent=_UA, viewport={"width": 1000, "height": 800})
+            page = self._ctx.new_page()
+            # 登录独立页会重定向坏掉；正确路径：主页 → 点顶栏「登录」→ 弹二维码面板
+            page.goto("https://www.douyin.com/", wait_until="domcontentloaded", timeout=45000)
+            page.wait_for_timeout(7000)
+            try:
+                page.locator("text='登录'").first.click(timeout=6000)
+            except Exception:
+                # 元素可能在视口外（顶栏折叠）：JS 强制点击
+                page.evaluate(
+                    "() => { const els = Array.from(document.querySelectorAll('div, p, a, button, span'));"
+                    " const el = els.find(e => e.textContent.trim() === '登录' && e.offsetParent);"
+                    " if (el) el.click(); else throw new Error('找不到登录按钮'); }"
                 )
-                deadline = time.time() + _QR_POLL_TIMEOUT_S
-                while time.time() < deadline:
-                    time.sleep(2)
-                    cookies = {c["name"] for c in ctx.cookies()}
-                    if _LOGIN_COOKIE_NAMES & cookies:
-                        ctx.storage_state(path=str(self.state_file))
-                        self.status = "ok"
-                        break
-                    expired = False
-                    for t in ("二维码已过期", "已过期", "重新获取"):
-                        if page.locator(f"text={t}").count():
-                            expired = True
-                            break
-                    if expired:
-                        self.status, self.error = "expired", "二维码已过期，请重新发起登录"
-                        break
-                else:
-                    self.status, self.error = "expired", f"扫码超时（{_QR_POLL_TIMEOUT_S}s）"
+            page.wait_for_timeout(5000)
+            # 二维码是 canvas 渲染（img 选择器拿不到），截「扫码登录」标题下方 210×210 区域
+            panel = page.locator("text='扫码登录'").first
+            bbox = panel.bounding_box()
+            if not bbox:
+                self.status, self.error = "failed", "登录二维码面板未出现"
                 browser.close()
+                self._pw_mgr.stop()
+                return
+            self.qr_clip = {"x": bbox["x"] - 90, "y": bbox["y"] + 25, "width": 210, "height": 210}
+            self._page = page
+            self.qr_path = self.data_dir / f"dy_qr_{self.session_id}.png"
+            page.screenshot(path=str(self.qr_path), clip=self.qr_clip)
+            deadline = time.time() + _QR_POLL_TIMEOUT_S
+            while time.time() < deadline:
+                time.sleep(2)
+                # 实时重截当前二维码：抖音登录码会自动轮换，缓存旧码扫了即失效
+                try:
+                    page.screenshot(path=str(self.qr_path), clip=self.qr_clip)
+                except Exception:
+                    pass
+                cookies = {c["name"] for c in self._ctx.cookies()}
+                if _LOGIN_COOKIE_NAMES & cookies:
+                    self._ctx.storage_state(path=str(self.state_file))
+                    self.status = "ok"
+                    break
+                expired = False
+                for t in ("二维码已过期", "已过期", "重新获取"):
+                    if page.locator(f"text={t}").count():
+                        expired = True
+                        break
+                if expired:
+                    self.status, self.error = "expired", "二维码已过期，请重新发起登录"
+                    break
+            else:
+                self.status, self.error = "expired", f"扫码超时（{_QR_POLL_TIMEOUT_S}s）"
+            browser.close()
+            self._pw_mgr.stop()
         except Exception as exc:
             self.status, self.error = "failed", str(exc)[:200]
 
@@ -105,8 +112,11 @@ class DouyinLoginSession:
         self._thread.start()
 
     def poll(self) -> dict:
+        qr_ver = None
+        if self.qr_path and Path(self.qr_path).exists():
+            qr_ver = int(Path(self.qr_path).stat().st_mtime * 1000)
         return {"session_id": self.session_id, "status": self.status, "error": self.error,
-                "qr_path": str(self.qr_path) if self.qr_path else None}
+                "qr_path": str(self.qr_path) if self.qr_path else None, "qr_ver": qr_ver}
 
 
 _active_session: DouyinLoginSession | None = None
