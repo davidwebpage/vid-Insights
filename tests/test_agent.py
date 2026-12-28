@@ -341,6 +341,7 @@ def test_sse_endpoint_streams_events_with_fake_model(tmp_path, monkeypatch):
     monkeypatch.setenv("VID_INSIGHTS_DATA_DIR", str(tmp_path))
     get_settings.cache_clear()
     monkeypatch.setattr(agent_mod.llm, "chat", lambda settings, messages, max_tokens=500, model=None: fake(messages, max_tokens))
+    monkeypatch.setattr(agent_mod.llm, "llm_available", lambda settings: True)  # API 层无法注入 chat_fn，放行守卫
 
     from vid_insights.api.main import app
 
