@@ -737,6 +737,7 @@ def work_insights(work_pk: int):
 
 @app.get("/api/works")
 def list_works():
+    """洞察记录列表：按最近快照时间降序（无快照的排最后，再按入库时间）。"""
     with session_scope() as session:
         works = session.execute(select(Work).order_by(Work.id.desc())).scalars().all()
         result = []
@@ -770,7 +771,47 @@ def list_works():
                     ),
                 }
             )
+        result.sort(key=lambda r: (r["latest_snap_date"] or "", r["latest_snap_time"] or ""), reverse=True)
         return result
+
+
+@app.delete("/api/works/{work_pk}")
+def delete_work(work_pk: int):
+    """删除一个洞察记录（作品及其全部关联数据）：快照 / 评论 / 弹幕 / 报告 / 覆盖率 / Trace 文件 / 报告文件。"""
+    from ..models import AgentMemory, AnalysisReport, Comment as CommentM, Danmaku as DanmakuM, IngestCoverage
+
+    with session_scope() as session:
+        work = session.get(Work, work_pk)
+        if work is None:
+            raise HTTPException(404, "作品不存在")
+        title = work.title
+        work_id = work.work_id
+        # Trace / 报告文件：报告 run_id 直接来自本作品的报告记录；ingest run_id 来自覆盖率记录
+        cov_run_ids = [r.run_id for r in session.execute(select(IngestCoverage).where(IngestCoverage.work_fk == work_pk))]
+        report_ids = [r.run_id for r in session.execute(select(AnalysisReport).where(AnalysisReport.work_fk == work_pk)) if r.run_id]
+        # 级联清库（SQLite 无 FK 级联，逐表删）
+        session.query(WorkMetricsSnapshot).filter(WorkMetricsSnapshot.work_fk == work_pk).delete()
+        session.query(CommentM).filter(CommentM.work_fk == work_pk).delete()
+        session.query(DanmakuM).filter(DanmakuM.work_fk == work_pk).delete()
+        session.query(AnalysisReport).filter(AnalysisReport.work_fk == work_pk).delete()
+        session.query(IngestCoverage).filter(IngestCoverage.work_fk == work_pk).delete()
+        session.query(AgentMemory).filter(AgentMemory.work_pk == work_pk).delete(synchronize_session=False)
+        session.delete(work)
+        _deleted_files = []
+        data_dir = get_settings().data_dir
+        for rid in set(report_ids):
+            for ext in ("md", "html"):
+                f = data_dir / "reports" / f"{rid}.{ext}"
+                if f.exists():
+                    f.unlink()
+                    _deleted_files.append(f.name)
+    traces_dir = get_settings().data_dir / "traces"
+    for rid in set(cov_run_ids):
+        f = traces_dir / f"{rid}.jsonl"
+        if f.exists():
+            f.unlink()
+            _deleted_files.append(f.name)
+    return {"deleted": True, "work_pk": work_pk, "work_id": work_id, "title": title, "files_removed": _deleted_files}
 
 
 @app.get("/api/runs")

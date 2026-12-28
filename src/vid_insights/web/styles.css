@@ -425,6 +425,11 @@ pre.json { margin: 0; padding: 12px; border-radius: var(--radius-sm); background
 .player .dprev:hover, .player .dnext:hover { background: rgba(0, 0, 0, .72); }
 .player .dprev:disabled, .player .dnext:disabled { opacity: .25; cursor: default; }
 .player .dcount { position: absolute; top: 8px; right: 10px; padding: 2px 8px; border-radius: 99px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
+/* 洞察记录删除列 */
+.del-cell { white-space: nowrap; text-align: center; }
+.del-btn { color: var(--neg, #c0392b); }
+.del-btn:hover { background: rgba(192, 57, 43, .08); }
+.del-btn:disabled { opacity: .4; cursor: wait; }
 .player .poster-stats .stat-ic { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.6; }
 .player .poster-title { display: block; width: 100%; margin: 8px 0 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--ink); }
 .player .poster-title:hover { color: var(--accent-ink); }

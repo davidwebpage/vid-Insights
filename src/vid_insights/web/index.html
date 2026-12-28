@@ -15,7 +15,7 @@
 <meta name="theme-color" content="#1f6b58">
 <meta name="application-name" content="Vid Insights">
 <meta name="apple-mobile-web-app-title" content="Vid Insights">
-<link rel="stylesheet" href="styles.css?v=30">
+<link rel="stylesheet" href="styles.css?v=31">
 <script>
   // 尽早套用主题，避免首屏闪烁
   try { document.documentElement.dataset.theme = localStorage.getItem("vp_theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}
@@ -45,6 +45,7 @@
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 4h4M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
   <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 20h14"/></symbol>
@@ -302,12 +303,12 @@
         <div class="page-head">
           <div>
             <h2 style="font-size:17px">洞察记录 · 每个视频一行（最新数据+最新报告）</h2>
-            <p class="muted" style="font-size:13px;margin-top:2px">点击一行进入分析面板；播放与点赞取最近一次快照。</p>
+            <p class="muted" style="font-size:13px;margin-top:2px">按快照时间从新到旧排列；点击一行进入分析面板，播放与点赞取最近一次快照。</p>
           </div>
           <button class="btn ghost sm" id="works-refresh" type="button"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button>
         </div>
         <div class="panel table-wrap"><table class="click" id="works-table">
-          <thead><tr><th>标题</th><th>UP主</th><th class="num">已采评论</th><th class="num">播放</th><th class="num">点赞</th><th>快照时间</th><th style="width:210px">最新报告</th></tr></thead>
+          <thead><tr><th>标题</th><th>UP主</th><th class="num">已采评论</th><th class="num">播放</th><th class="num">点赞</th><th class="num">快照时间 ↓</th><th style="width:210px">最新报告</th><th style="width:64px"></th></tr></thead>
           <tbody></tbody>
         </table></div>
       </section>
@@ -477,7 +478,7 @@
 
 <div class="toast-host" id="toasts"></div>
 
-<script src="app.js?v=39"></script>
+<script src="app.js?v=40"></script>
 <script src="trace.js?v=4"></script>
 <script>window.VidInsights.start();</script>
 </body>

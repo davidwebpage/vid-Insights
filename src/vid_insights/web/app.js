@@ -1394,7 +1394,7 @@
               <button class="row-btn" type="button" data-report="${w.work_pk}" title="查看分析报告（${esc(when(rep.created_at))}）">${icon("doc")}分析报告</button>
               <button class="row-btn" type="button" data-open="${w.work_pk}" title="进入分析面板查看该报告与数据">${icon("gauge")}分析面板</button>
             </td>`
-          : `<td class="muted"><span class="faint" style="font-size:12px">未生成</span></td>`;
+          : `<td class="rep-cell" data-pk="${w.work_pk}"><span class="faint" style="font-size:12px">未生成</span></td>`;
         return `<tr data-pk="${w.work_pk}">
         <td><b>${esc(w.title)}</b><span class="sub mono">${esc(w.bvid)}</span></td>
         <td>${esc(w.author_name)}</td>
@@ -1402,11 +1402,11 @@
         <td class="num">${fmt(w.latest_play)}</td>
         <td class="num">${fmt(w.latest_like)}</td>
         <td class="num muted">${esc(w.latest_snap_time || "—")}</td>
-        ${repCell}</tr>`;
+        ${repCell}<td class="del-cell"><button class="row-btn del-btn" type="button" data-del="${w.work_pk}" title="删除这条洞察记录（连同评论/弹幕/报告/Trace 一起删除）">${icon("trash")}删除</button></td></tr>`;
       }).join("");
       tb.querySelectorAll("tr[data-pk]").forEach((tr) => {
         const pk = +tr.dataset.pk;
-        tr.querySelectorAll("td:not(.rep-cell)").forEach((td) => (td.onclick = () => selectWork(pk, { toDashboard: true })));
+        tr.querySelectorAll("td:not(.rep-cell):not(.del-cell)").forEach((td) => (td.onclick = () => selectWork(pk, { toDashboard: true })));
         const repCell = tr.querySelector(".rep-cell");
         if (repCell) {
           repCell.querySelector(".rep-caret").onclick = (e) => { e.stopPropagation(); toggleReportRow(tr, pk); };
@@ -1422,6 +1422,8 @@
           // 点单元格其他空白区域展开详情
           repCell.onclick = (e) => { if (!e.target.closest("button, .rep-caret")) { e.stopPropagation(); toggleReportRow(tr, pk); } };
         }
+        const delBtn = tr.querySelector("[data-del]");
+        if (delBtn) delBtn.onclick = (e) => { e.stopPropagation(); confirmDeleteWork(tr, pk); };
       });
     } catch (e) {
       tb.innerHTML = `<tr><td colspan="7"><p class="empty err-text">${esc(String(e.message || e))}</p></td></tr>`;
@@ -1451,6 +1453,30 @@
     tr.after(row);
   }
   $("works-refresh").onclick = loadWorksTable;
+
+  // 删除洞察记录：二次确认 → 调 DELETE → 刷新列表；当前面板正好开着该作品时一并退出到首页
+  async function confirmDeleteWork(tr, pk) {
+    const w = (state.works || []).find((x) => x.work_pk === pk);
+    const title = (w && w.title) || `作品 ${pk}`;
+    const rep = w && w.latest_report;
+    const detail = rep ? `该作品的分析报告与 Trace 也会一并删除。` : `该作品的评论/弹幕/快照数据会一并删除。`;
+    if (!window.confirm(`删除洞察记录「${title.slice(0, 40)}${title.length > 40 ? "…" : ""}」？\n${detail}\n此操作不可撤销。`)) return;
+    delBtn.disabled = true;
+    try {
+      await api(`/api/works/${pk}`, { method: "DELETE" });
+      toast(`已删除「${title.slice(0, 24)}${title.length > 24 ? "…" : ""}」`);
+      if (state.work_pk === pk) {
+        state.work_pk = null;
+        state.detail = null;
+        location.hash = "#/dashboard";
+        refreshDashboard();
+      }
+      loadWorksTable();
+    } catch (e) {
+      toast(`删除失败：${String(e.message || e)}`, true);
+      delBtn.disabled = false;
+    }
+  }
 
   /* ---------- 数据维度（并入分析面板） ---------- */
   function loadDataTab() {
