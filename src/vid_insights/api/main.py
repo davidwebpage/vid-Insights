@@ -626,8 +626,10 @@ def work_insights(work_pk: int):
         if work is None:
             raise HTTPException(404, "作品不存在")
         work_ids = [w for w in session.execute(select(Work.id).order_by(Work.id.desc())).scalars().all()]
+        # 全量取数：观众口径（独立观众/等级/性别/属地/粉丝牌）必须覆盖全部评论，
+        # 与报告页口径一致；top600 截断会让 KPI 与指标卡对不上（实测 3002→578 的偏差即源于此）。
         comments = (
-            session.execute(select(Comment).where(Comment.work_fk == work_pk).order_by(Comment.like_count.desc()).limit(600))
+            session.execute(select(Comment).where(Comment.work_fk == work_pk).order_by(Comment.like_count.desc()))
             .scalars()
             .all()
         )
@@ -644,7 +646,7 @@ def work_insights(work_pk: int):
             other = session.get(Work, other_pk)
             if other is None:
                 return None
-            cs = session.execute(select(Comment).where(Comment.work_fk == other_pk).order_by(Comment.like_count.desc()).limit(600)).scalars().all()
+            cs = session.execute(select(Comment).where(Comment.work_fk == other_pk).order_by(Comment.like_count.desc())).scalars().all()
             ds = session.execute(select(Danmaku).where(Danmaku.work_fk == other_pk)).scalars().all()
             return compute_insights(
                 work={"title": other.title, "duration_s": other.duration_s, "published_at": other.published_at.isoformat() if other.published_at else ""},
