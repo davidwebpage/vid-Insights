@@ -31,6 +31,36 @@ def test_question_and_location_and_lv():
     assert out["audience"]["locations"][0]["name"] in ("上海", "广东")
 
 
+def test_audience_profile_vs_baseline():
+    """跨作品画像：显著差异要出结论，无差异不硬凑。"""
+    work = {"title": "t", "duration_s": 100, "published_at": "2025-01-01T00:00:00"}
+    # 当前作品：高等级浓度极高（4/5 是 Lv6）
+    cur = [
+        _c("1", "好", raw={"member": {"level_info": {"current_level": 6}}}),
+        _c("2", "好", raw={"member": {"level_info": {"current_level": 6}}}),
+        _c("3", "好", raw={"member": {"level_info": {"current_level": 6}}}),
+        _c("4", "好", raw={"member": {"level_info": {"current_level": 6}}}),
+        _c("5", "好", raw={"member": {"level_info": {"current_level": 2}}}),
+    ]
+    # 其他两个作品：高等级占比都很低
+    others_aud = []
+    for i in range(2):
+        cs = [
+            _c("a", "嗯", raw={"member": {"level_info": {"current_level": 6}}}),
+            _c("b", "嗯", raw={"member": {"level_info": {"current_level": 1}}}),
+            _c("c", "嗯", raw={"member": {"level_info": {"current_level": 1}}}),
+        ]
+        others_aud.append(compute_insights(work, cs, [], [])["audience"])
+    baseline = __import__("vid_insights.pipeline.insights", fromlist=["build_audience_baseline"]).build_audience_baseline(others_aud)
+    assert baseline and baseline["work_count"] == 2
+    out = compute_insights(work, cur, [], [], baseline=baseline)
+    findings = out["audience"]["profile"]["findings"]
+    assert any("高等级" in f["text"] and "高" in f["text"] for f in findings), f"应识别高等级显著偏高: {findings}"
+    # 无基线（库里只有 1 个视频）→ 不出对比结论
+    out2 = compute_insights(work, cur, [], [], baseline=None)
+    assert out2["audience"]["profile"]["findings"] == []
+
+
 def test_danmaku_peaks_and_unique_senders():
     work = {"title": "t", "duration_s": 60, "published_at": "2025-01-01T00:00:00"}
     danmaku = [{"offset_ms": (i % 6) * 10_000 + 500, "content": "高能" if i % 6 == 0 else "哈哈哈", "sender_hash": f"h{i % 4}"}

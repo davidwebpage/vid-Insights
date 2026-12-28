@@ -49,7 +49,133 @@ def _lv(raw: dict) -> int | None:
     return int(level) if level else None
 
 
-def compute_insights(work: dict, comments: list[dict], danmaku: list[dict], snapshots: list[dict]) -> dict:
+def build_audience_baseline(others: list[dict]) -> dict | None:
+    """跨作品观众画像基线。others: 每个作品一份 audience dict（不含当前作品）。
+    样本 <2 个作品时无法比较，返回 None。"""
+    usable = [a for a in others if a and (a.get("lv_dist") or a.get("locations") or a.get("sex_dist"))]
+    if len(usable) < 2:
+        return None
+
+    def _avg(key: str, sub: str | None = None) -> float | None:
+        vals = []
+        for a in usable:
+            v = a.get(key)
+            if sub is None:
+                if isinstance(v, (int, float)):
+                    vals.append(float(v))
+            elif isinstance(v, list):
+                vals.append(float(sum(r.get("count") or 0 for r in v if (sub == "*" or r.get("name") == sub or r.get("lv") == sub))))
+        return round(sum(vals) / len(vals), 1) if vals else None
+
+    lv_totals = [(sum(r.get("count") or 0 for r in a.get("lv_dist") or [])) for a in usable]
+    lv_sums = [0.0, 0.0, 0.0]  # 高等级(≥5) / 中等级(3-4) / 低等级(≤2) 三段占比的平均
+    for a, tot in zip(usable, lv_totals):
+        if not tot:
+            continue
+        seg = {"hi": 0, "mid": 0, "lo": 0}
+        for r in a.get("lv_dist") or []:
+            lv = r.get("lv") or 0
+            key = "hi" if lv >= 5 else "mid" if lv >= 3 else "lo"
+            seg[key] += r.get("count") or 0
+        lv_sums[0] += seg["hi"] / tot * 100
+        lv_sums[1] += seg["mid"] / tot * 100
+        lv_sums[2] += seg["lo"] / tot * 100
+    n = len(usable)
+
+    loc_share = {}  # 属地 → 各作品的占比列表（占比而非条数，避免样本量大的作品主导）
+    for a in usable:
+        counts = a.get("locations") or []
+        tot = sum(r.get("count") or 0 for r in counts)
+        if not tot:
+            continue
+        for r in counts:
+            loc_share.setdefault(r.get("name") or "", []).append((r.get("count") or 0) / tot * 100)
+    top_locs = sorted(loc_share.items(), key=lambda kv: -sum(kv[1]))[:3]
+
+    sex_known_ratio = _avg("sex_known")
+    return {
+        "work_count": n,
+        "unique_senders_avg": _avg("unique_senders"),
+        "sender_repeat_avg": _avg("sender_repeat_rate"),
+        "vip_ratio_avg": _avg("vip_ratio"),
+        "sex_known_avg": sex_known_ratio,
+        "sex_female_share_avg": _avg("sex_dist", "女"),
+        "lv_hi_share_avg": round(lv_sums[0] / n, 1),
+        "lv_mid_share_avg": round(lv_sums[1] / n, 1),
+        "lv_lo_share_avg": round(lv_sums[2] / n, 1),
+        "top_locations": [{"name": k, "avg_share": round(sum(v) / len(v), 1), "seen": len(v)} for k, v in top_locs],
+    }
+
+
+def build_audience_profile(audience: dict, baseline: dict | None) -> dict:
+    """把观众构成与库内基线对比，生成「这个视频的观众有什么特别」的画像结论。
+    零 LLM：全部由规则阈值计算，每个作品的结论随数据组合而不同。"""
+    findings: list[dict] = []
+
+    def add(icon: str, text: str) -> None:
+        findings.append({"icon": icon, "text": text})
+
+    lv_dist = audience.get("lv_dist") or []
+    lv_total = sum(r.get("count") or 0 for r in lv_dist)
+    if baseline and lv_total:
+        seg = {"hi": 0, "mid": 0, "lo": 0}
+        for r in lv_dist:
+            lv = r.get("lv") or 0
+            seg["hi" if lv >= 5 else "mid" if lv >= 3 else "lo"] += r.get("count") or 0
+        hi = seg["hi"] / lv_total * 100
+        d_hi = round(hi - baseline["lv_hi_share_avg"], 1)
+        if d_hi >= 8:
+            add("core", f"高等级观众（Lv5-6）占 {hi:.0f}%，比库里其他视频平均高 {d_hi} 个百分点——老观众、深度用户占比明显更大，内容对核心受众的吸引力强。")
+        elif d_hi <= -8:
+            add("new", f"高等级观众（Lv5-6）只占 {hi:.0f}%，比库里其他视频平均低 {abs(d_hi)} 个百分点——新观众或轻量用户更多，可能是这篇内容带来了圈外流量。")
+
+    locations = audience.get("locations") or []
+    if baseline and locations:
+        total = sum(r.get("count") or 0 for r in locations)
+        if total:
+            base_map = {r["name"]: r["avg_share"] for r in baseline["top_locations"]}
+            for r in locations[:3]:
+                share = r.get("count") / total * 100
+                base = base_map.get(r["name"])
+                if base is None:
+                    if r.get("count") >= 5:
+                        add("loc", f"{r['name']}观众占比 {share:.0f}%，在库里其他视频的常见属地名单之外——这篇内容触达了一个不常互动的地域人群。")
+                    continue
+                d = share - base
+                if d >= 6:
+                    add("loc", f"{r['name']}观众明显更集中：本视频占 {share:.0f}%，其他视频平均只有 {base:.0f}%。")
+
+    if baseline and audience.get("vip_count"):
+        ratio = audience.get("vip_ratio") or 0
+        d = ratio - (baseline["vip_ratio_avg"] or 0)
+        if d >= 10:
+            add("vip", f"大会员观众占 {ratio:.0f}%，比库里平均高 {d:.0f} 个百分点——付费意愿强的高价值观众浓度高。")
+        elif d <= -10:
+            add("vip", f"大会员观众仅占 {ratio:.0f}%，低于库里平均 {abs(d):.0f} 个百分点。")
+
+    sex_dist = audience.get("sex_dist") or []
+    sex_known = audience.get("sex_known") or 0
+    if baseline and sex_known:
+        female = next((r.get("count") for r in sex_dist if r.get("name") == "女"), 0)
+        female_share = female / sex_known * 100
+        base_f = baseline["sex_female_share_avg"] or 0
+        d = female_share - base_f
+        if d >= 12:
+            add("sex", f"女性观众占比 {female_share:.0f}%，比库里其他视频平均高 {d:.0f} 个百分点——性别构成明显更偏女性。")
+        elif d <= -12:
+            add("sex", f"女性观众占比 {female_share:.0f}%，比库里其他视频平均低 {abs(d):.0f} 个百分点——性别构成明显更偏男性。")
+
+    if baseline and audience.get("sender_repeat_rate") is not None and baseline.get("sender_repeat_avg") is not None:
+        d = audience["sender_repeat_rate"] - baseline["sender_repeat_avg"]
+        if d >= 10:
+            add("repeat", f"弹幕重复率 {audience['sender_repeat_rate']:.0f}%，高于库里平均 {d:.0f} 个百分点——同一批观众反复发弹幕，回头互动更活跃。")
+        elif d <= -10:
+            add("repeat", f"弹幕重复率 {audience['sender_repeat_rate']:.0f}%，低于库里平均 {abs(d):.0f} 个百分点——弹幕几乎人人一条，参与面广但不深。")
+
+    return {"findings": findings, "baseline": baseline}
+
+
+def compute_insights(work: dict, comments: list[dict], danmaku: list[dict], snapshots: list[dict], baseline: dict | None = None) -> dict:
     """work: {title, duration_s, published_at}; comments: 含 content/like_count/reply_count/published_at/raw;
     danmaku: 含 offset_ms/content/sender_hash; snapshots: 按日期升序的指标快照。"""
     total_c = len(comments)
@@ -309,7 +435,7 @@ def compute_insights(work: dict, comments: list[dict], danmaku: list[dict], snap
         "engagement": engagement,
         "danmaku_energy": {"peaks": peaks, "first30_share": first30_share, "head_vs_avg": head_vs_avg},
         "lifecycle": lifecycle,
-        "audience": audience,
+        "audience": {**audience, "profile": build_audience_profile(audience, baseline)},
         "text": text,
         "discussion": discussion,
         "health": health,

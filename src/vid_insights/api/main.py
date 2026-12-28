@@ -596,14 +596,15 @@ def work_danmaku(work_pk: int, limit: int = 500):
 
 @app.get("/api/works/{work_pk}/insights")
 def work_insights(work_pk: int):
-    """深度洞察：互动质量/弹幕高能点/生命周期/观众构成/文本洞察/讨论深度/健康度。"""
+    """深度洞察：互动质量/弹幕高能点/生命周期/观众构成(含跨作品画像)/文本洞察/讨论深度/健康度。"""
     from ..models import Danmaku
-    from ..pipeline.insights import compute_insights
+    from ..pipeline.insights import build_audience_baseline, build_audience_profile, compute_insights
 
     with session_scope() as session:
         work = session.get(Work, work_pk)
         if work is None:
             raise HTTPException(404, "作品不存在")
+        work_ids = [w for w in session.execute(select(Work.id).order_by(Work.id.desc())).scalars().all()]
         comments = (
             session.execute(select(Comment).where(Comment.work_fk == work_pk).order_by(Comment.like_count.desc()).limit(600))
             .scalars()
@@ -617,6 +618,22 @@ def work_insights(work_pk: int):
             .scalars()
             .all()
         )
+        # 跨作品观众画像基线：其余每个作品按同样口径各算一份 audience（light 模式，不传弹幕文本细节）
+        def _light_audience(other_pk: int) -> dict | None:
+            other = session.get(Work, other_pk)
+            if other is None:
+                return None
+            cs = session.execute(select(Comment).where(Comment.work_fk == other_pk).order_by(Comment.like_count.desc()).limit(600)).scalars().all()
+            ds = session.execute(select(Danmaku).where(Danmaku.work_fk == other_pk)).scalars().all()
+            return compute_insights(
+                work={"title": other.title, "duration_s": other.duration_s, "published_at": other.published_at.isoformat() if other.published_at else ""},
+                comments=[{"content": c.content, "like_count": c.like_count, "reply_count": c.reply_count, "published_at": c.published_at.date() if c.published_at else None, "published_hour": None, "author_name": c.author_name, "raw": c.raw or {}} for c in cs],
+                danmaku=[{"offset_ms": d.offset_ms, "content": d.content, "sender_hash": d.sender_hash} for d in ds],
+                snapshots=[],
+            ).get("audience")
+
+        other_auds = [a for a in (_light_audience(other_id) for other_id in work_ids if other_id != work_pk) if a]
+        baseline = build_audience_baseline(other_auds)
         return compute_insights(
             work={
                 "title": work.title,
@@ -661,6 +678,7 @@ def work_insights(work_pk: int):
                 }
                 for s in snaps
             ],
+            baseline=baseline,
         )
 
 
