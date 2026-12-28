@@ -746,6 +746,8 @@ def _render_markdown(work: dict, stats: dict, themes: list[dict], overall: str, 
     lines.append(f"- 本次引用核验：{stats.get('citations_verified', 0)}/{stats.get('citations_total', 0)} 条通过，剔除无法回溯的引用 {stats.get('citations_dropped', 0)} 条。")
     lines.append("- 视频简介、标签、章节与 UP 主资料来自平台展示数据，指标为采样时点快照；视频侧信息只作背景，不构成质量评价或因果结论。未取得字幕时，内容侧仅覆盖简介、标签与章节。")
     lines.append("- 「深度洞察（文本与讨论）」由规则计算：高频词覆盖评论与弹幕（各取前 600 条按点赞排序的评论 + 全部已采弹幕），讨论深度基于楼中楼回复数统计；不含互动率、观众构成等其余面板洞察。")
+    if work.get("platform") == "douyin":
+        lines.append("- 抖音公开分享页链路仅提供作品元信息与互动计数（点赞/评论数/分享/收藏），评论内容与弹幕无公开数据源；本报告不含评论观点归纳，数据侧结论仅基于指标快照与视频上下文。")
     if cov.get("level") in ("partial", "insufficient", "unknown"):
         lines.append("- 数据覆盖不足时，报告结论仅代表已采样本，不应直接当作全站结论；建议登录后重采并重新生成报告。")
     lines += ["", "---", f"run_id: `{run_id}`　Trace: `data/traces/{run_id}.jsonl`", ""]
@@ -1020,6 +1022,7 @@ footer{color:var(--muted);font-size:12px;margin-top:26px;border-top:1px solid va
 <li>本次引用核验：{{ stats.citations_verified }}/{{ stats.citations_total }} 条通过，剔除无法回溯的引用 {{ stats.citations_dropped }} 条。</li>
 <li>视频简介、标签、章节与 UP 主资料来自平台展示数据，指标为采样时点快照；视频侧信息只作背景，不构成质量评价或因果结论。未取得字幕时，内容侧仅覆盖简介、标签与章节。</li>
 <li>「深度洞察（文本与讨论）」由规则计算：高频词覆盖评论与弹幕（各取前 600 条按点赞排序的评论 + 全部已采弹幕），讨论深度基于楼中楼回复数统计；不含互动率、观众构成等其余面板洞察。</li>
+{% if work.platform == 'douyin' %}<li>抖音公开分享页链路仅提供作品元信息与互动计数（点赞/评论数/分享/收藏），评论内容与弹幕无公开数据源；本报告不含评论观点归纳，数据侧结论仅基于指标快照与视频上下文。</li>{% endif %}
 {% if stats.data_coverage.level in ('partial','insufficient','unknown') %}<li>数据覆盖不足时，报告结论仅代表已采样本，不应直接当作全站结论；建议登录后重采并重新生成报告。</li>{% endif %}
 <li>图表由本地内联 SVG 生成，离线可用、可直接打印为 PDF；数据口径见上方「数据来源与口径」。</li>
 </ul>

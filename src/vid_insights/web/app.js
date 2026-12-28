@@ -916,7 +916,12 @@
     const cov = (d.coverage && (d.coverage.run_id === (state.coverage && state.coverage.run_id) || !state.coverage)) ? d.coverage : (state.coverage || d.coverage || null);
     const L = d.latest;
     let show = false, html = "", canLogin = false;
-    if (cov && cov.capped) {
+    if (cov && cov.coverage === "unsupported_platform") {
+      // 抖音等无公开评论数据源的平台：说明口径，不引导 B 站登录
+      show = true;
+      html = `${esc(d.platform === "douyin" ? "抖音" : "该平台")}公开链路不提供评论内容，本作品仅采集到元信息与互动计数（平台评论计数 <b>${fmt(cov.server_total)}</b> 条可得，内容不可得）。报告以数据侧分析为主。`;
+      canLogin = false;
+    } else if (cov && cov.capped) {
       show = true;
       const why = cov.auth === "anonymous" || !logged
         ? "B 站对<b>未登录</b>请求每页只返回 3 条且直接标记「到底了」，无法翻页。"
@@ -1227,7 +1232,9 @@
     if (!bvid) return toast("先填一个视频链接或 BV 号", true);
     const platform = sniffPlatform(bvid);
     if (platform === "douyin") {
-      return toast("识别到抖音链接：官方授权链路在 M1 里程碑实现（需先扫码授权），当前请使用 B 站链接", true);
+      // 抖音口令直接走公开分享页链路：自动清洗口令 → 短链还原 → 分享页解析
+      // 评论/弹幕抖音公开侧拿不到，报告会如实披露口径
+      toast("识别到抖音口令：正在解析分享页…");
     }
     startCarousel();
     $("go").disabled = true;
@@ -1245,6 +1252,9 @@
         body: JSON.stringify({ bvid, max_comments: +$("maxc").value || 100 }),
       });
       log(`   完成：${esc(ing.title)}（评论 ${ing.comments_fetched} + 楼中楼 ${ing.replies_fetched} / 弹幕 ${ing.danmaku_fetched}）run=${esc(ing.run_id)}`);
+      if (ing.platform === "douyin") {
+        log(`   <span class="log-warn">ℹ️ 抖音公开链路仅得元信息与互动计数（赞/评/转/藏），评论内容与弹幕无公开数据源，报告以数据侧分析为主</span>`);
+      }
       // 评论与弹幕已采完，轮播推进到「归纳报告」
       $("carousel-track").querySelectorAll(".carousel-slide").forEach((s, n) => s.classList.toggle("on", n === 3));
       $("carousel-dots").querySelectorAll("i").forEach((d, n) => d.classList.toggle("on", n === 3));
@@ -1257,6 +1267,8 @@
           // 匿名被截断：先把视频落库并展示，然后自动弹出扫码登录，扫码成功后自动重采
           log("   评论被平台限流截断：即将弹出 B 站扫码登录，登录成功后自动重采这个视频");
         }
+      } else if (cov.coverage === "unsupported_platform") {
+        // 抖音等平台无公开评论数据源：不弹登录、不告警，口径已在上面说明
       } else if (cov.coverage === "target_reached") {
         log(`   <span class="log-warn">ℹ️ 已按评论上限 ${cov.requested} 条采集（全站 ${cov.server_total} 条），调大评论上限可继续采集</span>`);
       }
