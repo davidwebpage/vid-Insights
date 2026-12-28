@@ -772,7 +772,8 @@ def ask(
     if not question:
         raise ValueError("问题不能为空")
     settings = get_settings()
-    if not llm.llm_available(settings):
+    if chat_fn is None and not llm.llm_available(settings):
+        # 注入 chat_fn 的离线测试/演示不需要真实 LLM 配置
         raise ValueError("未配置 LLM（.env 里的 VID_INSIGHTS_LLM_* 三项），Agent 无法运行")
     # 治理参数：显式传入优先，否则取配置（可观测、可调），最终回落到模块默认值
     if max_rounds is None:
