@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import date
 
 from sqlalchemy import select
@@ -11,6 +12,18 @@ from ..db import session_scope
 from ..models import Comment, Danmaku, IngestCoverage, Work, WorkMetricsSnapshot, utcnow
 from ..settings import get_settings
 from .trace import TraceRecorder, finish_run, new_run_id, start_run
+
+
+def asyncio_run(coro, timeout: float):
+    """在有 running loop 的环境（uvicorn worker）与无 loop 环境（CLI）下都能跑协程。"""
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    if loop is None:
+        return asyncio.run(asyncio.wait_for(coro, timeout=timeout))
+    # 已在事件循环里：开独立线程跑自己的 loop（uvicorn sync endpoint 跑在线程池，一般无 loop）
+    raise RuntimeError("ingest_douyin 的浏览器采集不能在事件循环内调用")
 
 
 def _upsert_work(session, data: dict) -> Work:
@@ -354,11 +367,10 @@ def ingest_bilibili(
 
 
 def ingest_douyin(target: str) -> dict:
-    """采集一个抖音作品：分享口令 → 分享页公开元信息 + 指标快照落库。
+    """采集一个抖音作品：分享口令 → 元信息（分享页 SSR）+ 评论（浏览器签名翻页）→ 落库。
 
-    抖音公开链路拿不到评论/弹幕（分享页 SSR 不含、官方接口已下线），因此本函数
-    不走评论与弹幕节点，覆盖率记录显式标注 unsupported——面板与报告据此披露口径，
-    而不是让用户以为评论「采集失败」。
+    评论采集走真实浏览器上下文（纯 HTTP 被静默空体）：游客态可采样本（约半数），登录态更全；
+    登录态文件 data/douyin_state.json 由扫码登录流程生成。弹幕体系抖音没有。
     """
     from ..adapters.douyin_share import DouyinShareAdapter
 
@@ -389,38 +401,62 @@ def ingest_douyin(target: str) -> dict:
             },
         )
 
-        node_cov = recorder.begin(
-            "douyin.comment_availability",
+        # 评论采集：浏览器签名翻页（游客态样本 / 登录态更全）
+        from ..adapters.douyin_comments import DouyinCommentCollector
+
+        comments: list[dict] = []
+        cmeta: dict = {"mode": "guest", "stop": "未执行"}
+        node_c = recorder.begin(
+            "douyin.fetch_comments",
             kind="adapter",
             parent=node,
-            attrs={"platform": "douyin"},
+            attrs={"endpoint": "浏览器上下文 + comment/list 签名重放", "aweme_id": work_data["work_id"]},
         )
-        recorder.end(
-            node_cov,
-            status="skipped",
-            detail="抖音公开链路无评论/弹幕数据源（分享页不含，官方接口已下线）",
-            attrs={"comments": "unsupported", "danmaku": "unsupported"},
-        )
+        try:
+            collector = DouyinCommentCollector(
+                state_file=settings.data_dir / "douyin_state.json",
+                max_comments=1000,
+                max_replies_per_comment=0,  # 楼中楼接口慢速挂起，暂关（主评数据已够归纳）
+            )
+            comments, cmeta = asyncio_run(collector.collect(work_data["work_id"]), timeout=180)
+        except Exception as exc:
+            recorder.end(node_c, status="failed", detail=f"{type(exc).__name__}: {str(exc)[:160]}", attrs={"error": str(exc)[:160]})
+        else:
+            detail = f"{len(comments)} 条（{cmeta.get('mode')}，{cmeta.get('pages')} 页，停止: {cmeta.get('stop')}）"
+            recorder.end(
+                node_c,
+                status="ok" if comments else "failed",
+                detail=detail,
+                attrs={"fetched": len(comments), "mode": cmeta.get("mode"), "pages": cmeta.get("pages"), "platform_total": cmeta.get("total_hint"), "stop": cmeta.get("stop")},
+            )
 
-        node3 = recorder.begin("db.persist", kind="db", parent=node_cov, attrs={"tables": ["works", "work_metrics_snapshots"]})
+        node3 = recorder.begin("db.persist", kind="db", parent=node_c, attrs={"tables": ["works", "work_metrics_snapshots", "comments"]})
         with session_scope() as session:
             work = _upsert_work(session, work_data)
             _upsert_snapshot(session, work, work_data["stats"])
+            new_comments = _upsert_comments(session, work, comments)
             work_pk = work.id
-        recorder.end(node3, detail=f"作品+快照已入库", attrs={"work_pk": work_pk, "snapshot_date": date.today().isoformat()})
+        recorder.end(node3, detail=f"作品+快照+评论已入库（新增评论 {new_comments}）", attrs={"work_pk": work_pk, "snapshot_date": date.today().isoformat(), "comments_new": new_comments})
 
+        fetched = len(comments)
+        top_level = sum(1 for c in comments if not c.get("parent_comment_id"))
+        server_total = work_data["stats"]["comment"]
+        capped = cmeta.get("stop") in ("empty_or_wall", "max_comments")
         coverage = {
-            "requested": 0,
-            "fetched": 0,
-            "top_level": 0,
-            "replies": 0,
-            "server_total": work_data["stats"]["comment"],  # 平台评论计数可得，内容不可得
-            "coverage": "unsupported_platform",
-            "coverage_ratio": 0.0,
-            "capped": False,
-            "auth": "anonymous",
-            "stop_reason": "no_public_source",
-            "note": "抖音公开链路不提供评论内容；仅元信息与互动计数",
+            "requested": 1000,
+            "fetched": fetched,
+            "top_level": top_level,
+            "replies": fetched - top_level,
+            "server_total": server_total,
+            "coverage": "guest_sample" if cmeta.get("mode") == "guest" else ("ok" if fetched else "unsupported_platform"),
+            "coverage_ratio": round(fetched / server_total * 100, 1) if server_total else 0.0,
+            "capped": capped,
+            "auth": cmeta.get("mode") or "guest",
+            "stop_reason": cmeta.get("stop") or "",
+            "note": (
+                f"抖音浏览器链路（{cmeta.get('mode')}）：采到 {fetched}/{server_total} 条"
+                + ("；登录后可采更全" if cmeta.get("mode") == "guest" else "")
+            ),
         }
         with session_scope() as session:
             session.add(

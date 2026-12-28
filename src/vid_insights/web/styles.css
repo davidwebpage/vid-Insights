@@ -1255,3 +1255,6 @@ body.modal-open { overflow: hidden; }
 .btn.danger { background: #c0392b; border-color: #c0392b; color: #fff; }
 .btn.danger:hover { background: #a53125; }
 .del-confirm-modal .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+
+.dy-login-modal { width: 340px; max-width: 92vw; text-align: center; }
+.dy-login-body { padding: 6px 0 8px; }

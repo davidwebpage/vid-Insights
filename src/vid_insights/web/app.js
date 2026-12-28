@@ -999,6 +999,11 @@
       show = true;
       html = `${esc(d.platform === "douyin" ? "抖音" : "该平台")}公开链路不提供评论内容，本作品仅采集到元信息与互动计数（平台评论计数 <b>${fmt(cov.server_total)}</b> 条可得，内容不可得）。报告以数据侧分析为主。`;
       canLogin = false;
+    } else if (cov && cov.coverage === "guest_sample") {
+      // 抖音游客态样本：采到了部分评论，提示登录可采更全
+      show = true;
+      html = `抖音游客态采集：已取 <b>${fmt(cov.fetched)}</b> / 平台计数 <b>${fmt(cov.server_total)}</b> 条评论（样本覆盖，其余为平台折叠/敏感过滤）。<b>扫码登录抖音后重新采集可采更全</b>。`;
+      canLogin = false;
     } else if (cov && cov.capped) {
       show = true;
       const why = cov.auth === "anonymous" || !logged
@@ -1036,13 +1041,62 @@
     const isDouyin = d && d.platform === "douyin";
     const btn = $("dy-login-open");
     btn.hidden = false;
-    $("dy-login-open-text").textContent = isDouyin ? "抖音：公开链路（无需登录）" : "抖音登录状态";
-    btn.onclick = () => {
-      const msg = isDouyin
-        ? `当前作品走抖音公开分享页链路，无需登录即可采集元信息与互动计数。\n\n评论内容与弹幕：抖音公开页面不提供，需登录态的 web 接口——目前官方授权工具（douyin-open-cli）设备注册持续故障，恢复后会在采集时自动提示登录。`
-        : `抖音采集走公开分享页链路，无需登录。\n\n评论内容与弹幕需要登录态的 web 接口，目前官方授权工具（douyin-open-cli）设备注册持续故障，恢复后这里会变成扫码登录入口。`;
-      window.alert(`抖音登录说明\n\n${msg}`);
+    // 拉一次登录态更新文案；未登录时按钮直接发起扫码登录
+    api("/api/douyin/login/poll").then((st) => {
+      const logged = st.status === "ok";
+      $("dy-login-open-text").textContent = logged ? "抖音已登录" : "扫码登录抖音";
+      btn.classList.toggle("ok", logged);
+    }).catch(() => {});
+    btn.onclick = async () => {
+      if (!isDouyin) {
+        // B 站作品：按钮仍可用（登录一次，抖音评论更全）
+        const st = await api("/api/douyin/login/poll").catch(() => ({}));
+        if (st.status === "ok") return toast("抖音已登录");
+      }
+      openDouyinLogin();
     };
+  }
+
+  /* 抖音扫码登录弹窗：展示二维码截图 + 轮询状态；成功后自动刷新当前作品评论 */
+  let dyQrTimer = null;
+  function openDouyinLogin() {
+    const old = $("dy-login-modal");
+    if (old) old.remove();
+    const mask = document.createElement("div");
+    mask.id = "dy-login-modal";
+    mask.className = "modal-mask";
+    mask.innerHTML = `<div class="modal dy-login-modal">
+      <div class="modal-head"><b>扫码登录抖音</b><button type="button" class="modal-x" id="dy-cx">${icon("x")}</button></div>
+      <div class="dy-login-body">
+        <img id="dy-qr-img" src="" alt="二维码加载中" style="width:210px;height:210px;background:var(--paper-2);border-radius:10px">
+        <p class="muted" style="font-size:12.5px;margin:12px 0 0" id="dy-login-tip">二维码生成中…</p>
+        <p class="muted" style="font-size:12px;margin:6px 0 0">打开抖音 App「扫一扫」；登录态仅保存在本机，用于采集评论。</p>
+      </div>
+    </div>`;
+    document.body.appendChild(mask);
+    const close = () => { mask.remove(); if (dyQrTimer) { clearInterval(dyQrTimer); dyQrTimer = null; } };
+    $("dy-cx").onclick = close;
+    mask.onclick = (e) => { if (e.target === mask) close(); };
+    const poll = async () => {
+      try {
+        const st = await api("/api/douyin/login/poll");
+        if (st.qr_path) {
+          $("dy-qr-img").src = `${apiBase()}/api/douyin/login/qr-image?t=${Date.now()}`;
+          $("dy-login-tip").textContent = "等待扫码…";
+        }
+        if (st.status === "ok") {
+          $("dy-login-tip").innerHTML = `<b style="color:var(--accent-ink)">登录成功 ✓</b> 重新采集当前作品即可拉取更多评论`;
+          clearInterval(dyQrTimer); dyQrTimer = null;
+          setTimeout(close, 1800);
+          if (state.work_pk && state.detail && state.detail.platform === "douyin") loadComments();
+        } else if (st.status === "expired" || st.status === "failed") {
+          $("dy-login-tip").textContent = st.error || "登录未完成，请重试";
+          clearInterval(dyQrTimer); dyQrTimer = null;
+        }
+      } catch (e) {}
+    };
+    poll();
+    dyQrTimer = setInterval(poll, 2500);
   }
   async function refreshBiliLogin() {
     try { state.biliLogin = await api("/api/bili/login/status"); } catch (e) { state.biliLogin = { logged_in: false }; }
@@ -1593,10 +1647,7 @@
     try {
       const rows = await api(`/api/works/${pk}/comments?limit=${+$("climit").value || 100}&min_like=${+$("minlike").value || 0}`);
       if (!rows.length) {
-        const isDouyin = state.detail && state.detail.platform === "douyin";
-        const note = isDouyin
-          ? `<p class="empty"><b>抖音作品无评论数据</b>公开分享页不返回评论内容（平台计数 ${fmt(state.detail.latest ? state.detail.latest.reply : 0)} 条可得，内容不可得）；需登录态的 web 接口，等官方授权工具恢复后可采。播放/点赞等互动计数不受影响。</p>`
-          : `<p class="empty">没有符合条件的评论</p>`;
+        const note = `<p class="empty">没有符合条件的评论</p>`;
         return void (tb.innerHTML = `<tr><td colspan="5">${note}</td></tr>`);
       }
       tb.innerHTML = rows.map((c) => `<tr class="${c.is_reply ? "row-reply" : "row-top"}">

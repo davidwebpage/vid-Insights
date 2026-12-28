@@ -309,6 +309,42 @@ def bili_login_status():
     return _login_state()
 
 
+@app.post("/api/douyin/login/begin")
+def douyin_login_begin():
+    """抖音扫码登录：启动无头浏览器展示二维码（截图），返回状态与二维码路径。"""
+    from ..adapters.douyin_login import login_begin
+
+    return login_begin(settings.data_dir)
+
+
+@app.get("/api/douyin/login/poll")
+def douyin_login_poll():
+    """轮询抖音扫码登录状态。"""
+    from ..adapters.douyin_login import login_poll
+
+    return login_poll(settings.data_dir)
+
+
+@app.delete("/api/douyin/login")
+def douyin_login_logout():
+    """退出抖音登录（清除本地登录态文件）。"""
+    from ..adapters.douyin_login import login_logout
+
+    return login_logout(settings.data_dir)
+
+
+@app.get("/api/douyin/login/qr-image")
+def douyin_login_qr_image():
+    """当前会话的二维码截图（PNG）。"""
+    from ..adapters.douyin_login import login_poll
+
+    st = login_poll(settings.data_dir)
+    qr = st.get("qr_path")
+    if not qr or not Path(qr).exists():
+        raise HTTPException(404, "二维码不存在（会话可能已结束）")
+    return FileResponse(qr, media_type="image/png")
+
+
 @app.post("/api/bili/login/qr")
 def bili_login_qr():
     """生成 B 站扫码登录二维码（SVG）。用户用 B 站手机 App 扫码并在手机上确认。"""
