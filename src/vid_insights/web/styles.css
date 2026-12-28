@@ -430,6 +430,16 @@ pre.json { margin: 0; padding: 12px; border-radius: var(--radius-sm); background
 .del-btn { color: var(--neg, #c0392b); }
 .del-btn:hover { background: rgba(192, 57, 43, .08); }
 .del-btn:disabled { opacity: .4; cursor: wait; }
+/* 删除行内确认条 */
+.delete-confirm-row td { background: rgba(192, 57, 43, .05); cursor: default; }
+.del-confirm { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 2px 0; }
+.del-confirm-text { flex: 1; min-width: 300px; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; }
+.del-confirm-text b { color: #c0392b; }
+.btn.danger { background: #c0392b; border-color: #c0392b; color: #fff; }
+.btn.danger:hover { background: #a53125; }
+/* 标题截断展开 */
+.title-clip { cursor: default; }
+.title-expand { font-size: 11.5px; margin-top: 3px; display: inline-block; }
 /* 抖音 BGM 曲目条 */
 .dy-bgm { display: flex; align-items: center; gap: 7px; margin-top: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--paper-2); font-size: 12.5px; min-width: 0; }
 .dy-bgm .ic { width: 13px; height: 13px; flex: none; stroke: var(--accent); fill: none; stroke-width: 2; }

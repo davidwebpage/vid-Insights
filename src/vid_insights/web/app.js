@@ -1414,8 +1414,12 @@
               <button class="row-btn" type="button" data-open="${w.work_pk}" title="进入分析面板查看该报告与数据">${icon("gauge")}分析面板</button>
             </td>`
           : `<td class="rep-cell" data-pk="${w.work_pk}"><span class="faint" style="font-size:12px">未生成</span></td>`;
+        // 标题超过 60 字截断，点击展开/收起完整标题
+        const fullTitle = String(w.title || "");
+        const clipped = fullTitle.length > 60;
+        const titleCell = `<td><b class="title-clip${clipped ? "" : " expanded"}" data-full="${esc(fullTitle)}">${esc(clipped ? fullTitle.slice(0, 60) + "…" : fullTitle)}</b><span class="sub mono">${esc(w.bvid)}</span>${clipped ? `<button class="link-btn title-expand" type="button" data-target="full">展开标题</button>` : ""}</td>`;
         return `<tr data-pk="${w.work_pk}">
-        <td><b>${esc(w.title)}</b><span class="sub mono">${esc(w.bvid)}</span></td>
+        ${titleCell}
         <td>${esc(w.author_name)}</td>
         <td class="num">${fmt(w.comment_count)}</td>
         <td class="num">${fmt(w.latest_play)}</td>
@@ -1425,7 +1429,11 @@
       }).join("");
       tb.querySelectorAll("tr[data-pk]").forEach((tr) => {
         const pk = +tr.dataset.pk;
-        tr.querySelectorAll("td:not(.rep-cell):not(.del-cell)").forEach((td) => (td.onclick = () => selectWork(pk, { toDashboard: true })));
+        tr.querySelectorAll("td:not(.rep-cell):not(.del-cell)").forEach((td) => (td.onclick = (e) => {
+          // 标题展开按钮自己处理，不触发进面板
+          if (e.target.closest(".title-expand")) return;
+          selectWork(pk, { toDashboard: true });
+        }));
         const repCell = tr.querySelector(".rep-cell");
         if (repCell) {
           repCell.querySelector(".rep-caret").onclick = (e) => { e.stopPropagation(); toggleReportRow(tr, pk); };
@@ -1442,8 +1450,19 @@
           repCell.onclick = (e) => { if (!e.target.closest("button, .rep-caret")) { e.stopPropagation(); toggleReportRow(tr, pk); } };
         }
         const delBtn = tr.querySelector("[data-del]");
-        if (delBtn) delBtn.onclick = (e) => { e.stopPropagation(); confirmDeleteWork(tr, pk); };
+        if (delBtn) delBtn.onclick = (e) => { e.stopPropagation(); confirmDeleteWork(tr, pk, delBtn); };
       });
+      // 标题「展开 / 收起」：完整标题存在 data-full 里
+      tb.querySelectorAll(".title-expand").forEach((btn) => (btn.onclick = (e) => {
+        e.stopPropagation();
+        const cell = btn.parentElement.querySelector(".title-clip");
+        if (!cell) return;
+        const expand = btn.dataset.target === "full";
+        cell.textContent = expand ? cell.dataset.full : String(cell.dataset.full || "").slice(0, 60) + "…";
+        cell.classList.toggle("expanded", expand);
+        btn.dataset.target = expand ? "clip" : "full";
+        btn.textContent = expand ? "收起标题" : "展开标题";
+      }));
     } catch (e) {
       tb.innerHTML = `<tr><td colspan="7"><p class="empty err-text">${esc(String(e.message || e))}</p></td></tr>`;
     }
@@ -1473,28 +1492,41 @@
   }
   $("works-refresh").onclick = loadWorksTable;
 
-  // 删除洞察记录：二次确认 → 调 DELETE → 刷新列表；当前面板正好开着该作品时一并退出到首页
-  async function confirmDeleteWork(tr, pk) {
+  // 删除洞察记录：页面内确认条（浏览器原生 confirm 常被弹窗拦截静默丢弃）→ 调 DELETE → 刷新列表；
+  // 当前面板正好开着该作品时一并退出到首页
+  function confirmDeleteWork(tr, pk, delBtn) {
     const w = (state.works || []).find((x) => x.work_pk === pk);
     const title = (w && w.title) || `作品 ${pk}`;
     const rep = w && w.latest_report;
-    const detail = rep ? `该作品的分析报告与 Trace 也会一并删除。` : `该作品的评论/弹幕/快照数据会一并删除。`;
-    if (!window.confirm(`删除洞察记录「${title.slice(0, 40)}${title.length > 40 ? "…" : ""}」？\n${detail}\n此操作不可撤销。`)) return;
+    const detail = rep ? "该作品的分析报告与 Trace 也会一并删除。" : "该作品的评论/弹幕/快照数据会一并删除。";
+    // 行内确认条：替换报告单元格为「确认删除？」，避免被原生弹窗拦截
+    const bar = document.createElement("tr");
+    bar.className = "delete-confirm-row";
+    bar.innerHTML = `<td colspan="8"><div class="del-confirm">
+      <span class="del-confirm-text">确认删除「${esc(title.slice(0, 44))}${title.length > 44 ? "…" : ""}」？${esc(detail)}<b>此操作不可撤销。</b></span>
+      <button class="btn sm danger del-yes" type="button">确认删除</button>
+      <button class="btn sm ghost del-no" type="button">取消</button>
+    </div></td>`;
+    tr.after(bar);
     delBtn.disabled = true;
-    try {
-      await api(`/api/works/${pk}`, { method: "DELETE" });
-      toast(`已删除「${title.slice(0, 24)}${title.length > 24 ? "…" : ""}」`);
-      if (state.work_pk === pk) {
-        state.work_pk = null;
-        state.detail = null;
-        location.hash = "#/dashboard";
-        refreshDashboard();
+    bar.querySelector(".del-no").onclick = () => { bar.remove(); delBtn.disabled = false; };
+    bar.querySelector(".del-yes").onclick = async () => {
+      bar.remove();
+      try {
+        await api(`/api/works/${pk}`, { method: "DELETE" });
+        toast(`已删除「${title.slice(0, 24)}${title.length > 24 ? "…" : ""}」`);
+        if (state.work_pk === pk) {
+          state.work_pk = null;
+          state.detail = null;
+          location.hash = "#/dashboard";
+          refreshDashboard();
+        }
+        loadWorksTable();
+      } catch (e) {
+        toast(`删除失败：${String(e.message || e)}`, true);
+        delBtn.disabled = false;
       }
-      loadWorksTable();
-    } catch (e) {
-      toast(`删除失败：${String(e.message || e)}`, true);
-      delBtn.disabled = false;
-    }
+    };
   }
 
   /* ---------- 数据维度（并入分析面板） ---------- */
